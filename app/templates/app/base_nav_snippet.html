@@ -46,6 +46,7 @@
         <a href="{% url 'meu_trabalho' %}" data-label="Meu Trabalho" {% if pagina == 'meu_trabalho' %}class="active"{% endif %}><svg class="nav-icon"><use href="#nc-icon-check"></use></svg><span class="nav-label">Meu Trabalho</span></a>
         <a href="{% url 'rotina' %}" data-label="Rotina" {% if pagina == 'rotina' %}class="active"{% endif %}><svg class="nav-icon"><use href="#nc-icon-check"></use></svg><span class="nav-label">Rotina</span></a>
         <a href="{% url 'clientes' %}" data-label="Clientes" {% if pagina == 'clientes' or pagina == 'criar_cliente' or pagina == 'detalhes_cliente' or pagina == 'clientes_inativos' %}class="active"{% endif %}><svg class="nav-icon"><use href="#nc-icon-clients"></use></svg><span class="nav-label">Clientes</span></a>
+        <a href="{% url 'lotes_clientes' %}" data-label="Lote de Clientes" {% if pagina == 'lotes_clientes' or pagina == 'detalhes_lote_clientes' %}class="active"{% endif %}><svg class="nav-icon"><use href="#nc-icon-check"></use></svg><span class="nav-label">Lote de Clientes</span></a>
         <a href="{% url 'procedimentos_internos' %}" data-label="Procedimentos" {% if pagina == 'procedimentos_internos' or pagina == 'criar_procedimento' or pagina == 'editar_procedimento' or pagina == 'detalhes_procedimento' %}class="active"{% endif %}><svg class="nav-icon"><use href="#nc-icon-book"></use></svg><span class="nav-label">Procedimentos</span></a>
         <a href="{% url 'erros_conhecidos' %}" data-label="Erros Conhecidos" {% if pagina == 'erros_conhecidos' or pagina == 'criar_erro_conhecido' or pagina == 'editar_erro_conhecido' or pagina == 'detalhes_erro_conhecido' %}class="active"{% endif %}><svg class="nav-icon"><use href="#nc-icon-alert"></use></svg><span class="nav-label">Erros Conhecidos</span></a>
         <a href="{% url 'sugestoes_desenvolvimento' %}" data-label="Sugestões" {% if pagina == 'sugestoes_desenvolvimento' or pagina == 'criar_sugestao_desenvolvimento' or pagina == 'editar_sugestao_desenvolvimento' or pagina == 'detalhes_sugestao_desenvolvimento' %}class="active"{% endif %}><svg class="nav-icon"><use href="#nc-icon-idea"></use></svg><span class="nav-label">Sugestões</span></a>
@@ -55,14 +56,13 @@
         {% if perms.app.acessar_financeiro %}<a href="{% url 'financeiro' %}" data-label="Financeiro" {% if pagina == 'financeiro' %}class="active"{% endif %}><svg class="nav-icon"><use href="#nc-icon-finance"></use></svg><span class="nav-label">Financeiro</span></a>{% endif %}
         <a href="{% url 'caixa_entrada' %}" data-label="Caixa de Entrada" {% if pagina == 'caixa_entrada' %}class="active"{% endif %}><svg class="nav-icon"><use href="#nc-icon-inbox"></use></svg><span class="nav-label">Caixa de Entrada</span>{% if total_caixa_nao_lidas %}<span class="nav-unread-badge">{{ total_caixa_nao_lidas }}</span>{% endif %}</a>
         <a href="{% url 'releases' %}" data-label="Releases" {% if pagina == 'releases' or pagina == 'solicitacoes_releases' %}class="active"{% endif %}><svg class="nav-icon"><use href="#nc-icon-rocket"></use></svg><span class="nav-label">Releases</span></a>
-        {% if request.user.is_superuser %}<a href="{% url 'modelos_processos' %}" data-label="Modelos" {% if pagina == 'modelos_processos' %}class="active"{% endif %}><svg class="nav-icon"><use href="#nc-icon-note"></use></svg><span class="nav-label">Modelos</span></a>{% endif %}
         {% if request.user.username == 'gabriel.porfirio' %}<a href="{% url 'area_gabriel' %}" data-label="Gabriel" {% if pagina == 'area_gabriel' %}class="active"{% endif %}><svg class="nav-icon"><use href="#nc-icon-lock"></use></svg><span class="nav-label">Gabriel</span></a>{% endif %}
     </div>
     <div class="app-nav-footer">
         <form class="global-search" action="{% url 'busca_global' %}" method="get" role="search">
             <span aria-hidden="true">⌕</span><input type="search" name="q" value="{{ request.GET.q }}" placeholder="Busca global" aria-label="Buscar em todo o sistema" required>
         </form>
-        <div class="sidebar-footer-row"><span class="app-version">Versão 1.6.2</span><button type="button" class="theme-toggle" title="Alternar tema" aria-label="Alternar tema"><svg class="ui-icon"><use href="#nc-icon-moon"></use></svg></button></div>
+        <div class="sidebar-footer-row"><span class="app-version">Versão 1.6.3</span><button type="button" class="theme-toggle" title="Alternar tema" aria-label="Alternar tema"><svg class="ui-icon"><use href="#nc-icon-moon"></use></svg></button></div>
     </div>
 </nav>
 <button type="button" class="sidebar-desktop-toggle" aria-controls="appSidebar" aria-expanded="true" aria-label="Recolher menu" title="Recolher menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button>

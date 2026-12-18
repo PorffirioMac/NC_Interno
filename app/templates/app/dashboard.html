@@ -147,7 +147,7 @@
             </div>
         </section>
         <section class="dashboard-section" aria-labelledby="desempenho-equipe">
-            <section class="dashboard-section"><h2>Gargalos operacionais</h2><div class="cards"><div class="card"><h3>Sem responsável</h3><div class="numero">{{ gargalos.sem_responsavel }}</div></div><div class="card"><h3>Sem movimentação há 3 dias</h3><div class="numero">{{ gargalos.sem_movimento }}</div></div><div class="card"><h3>SLA vencido</h3><div class="numero">{{ gargalos.sla_vencido }}</div></div><div class="card"><h3>Bloqueados por dependência</h3><div class="numero">{{ gargalos.bloqueados }}</div></div></div></section>
+            <section class="dashboard-section"><h2>Gargalos operacionais</h2><div class="cards"><div class="card"><h3>Sem responsável</h3><div class="numero">{{ gargalos.sem_responsavel }}</div></div><div class="card"><h3>Sem movimentação há 3 dias</h3><div class="numero">{{ gargalos.sem_movimento }}</div></div><div class="card"><h3>Bloqueados por dependência</h3><div class="numero">{{ gargalos.bloqueados }}</div></div></div></section>
             <h2 id="desempenho-equipe">Desempenho individual da equipe</h2>
             <p class="performance-intro">Resumo por responsável. A semana atual começou em {{ inicio_semana|date:'d/m/Y' }}.</p>
             <div class="user-performance-grid">

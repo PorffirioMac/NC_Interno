@@ -23,6 +23,8 @@ from .forms import (
     ProcedimentoInternoForm, ReleaseForm, RotinaForm, SolicitacaoReleaseForm,
     SugestaoDesenvolvimentoForm,
 )
+from .models import LoteClientes, ItemLoteCliente, VisitaComercial
+from .forms import VisitaComercialForm
 from .models import (
     AnexoErroConhecido, AnexoProcedimento, AnexoSugestaoDesenvolvimento,
     AcessoAreaGabriel, AnexoTicket, Cliente, ComentarioSolicitacao, ComentarioTarefaPessoal,
@@ -709,6 +711,65 @@ def remover_anexo_procedimento(request, anexo_id):
 
 
 @login_required(login_url='/login/')
+def lotes_clientes(request):
+    if request.method == 'POST':
+        titulo = request.POST.get('titulo', '').strip()
+        nomes = [nome.strip() for nome in request.POST.getlist('checagem')]
+        nomes = [nome for nome in nomes if nome]
+        if not titulo or len(titulo) > 200 or not 1 <= len(nomes) <= 3 or any(len(nome) > 100 for nome in nomes):
+            messages.error(request, 'Informe um título e de uma a três checagens válidas.')
+        else:
+            with transaction.atomic():
+                clientes_ativos = list(Cliente.objects.filter(ativo=True))
+                if clientes_ativos:
+                    lote = LoteClientes.objects.create(titulo=titulo, checagens=nomes, observacao=request.POST.get('observacao', '').strip(), criado_por=request.user)
+                    ItemLoteCliente.objects.bulk_create([
+                        ItemLoteCliente(lote=lote, cliente=cliente, checagens=[False] * len(nomes))
+                        for cliente in clientes_ativos
+                    ])
+                    return redirect('detalhes_lote_clientes', lote_id=lote.id)
+            messages.error(request, 'Não há clientes ativos para criar o lote.')
+    lotes = LoteClientes.objects.select_related('criado_por').annotate(
+        total=Count('itens'), concluidos=Count('itens', filter=Q(itens__concluido_em__isnull=False)),
+    )
+    return render(request, 'app/lotes_clientes.html', {'lotes': lotes})
+
+
+@login_required(login_url='/login/')
+def detalhes_lote_clientes(request, lote_id):
+    lote = get_object_or_404(LoteClientes, pk=lote_id)
+    itens = lote.itens.select_related('cliente', 'concluido_por').order_by(F('cliente__codigo').asc(nulls_last=True), 'cliente__nome_fantasia')
+    return render(request, 'app/detalhes_lote_clientes.html', {'lote': lote, 'itens': itens, 'total': itens.count(), 'concluidos': itens.filter(concluido_em__isnull=False).count()})
+
+
+@login_required(login_url='/login/')
+@require_POST
+def atualizar_item_lote(request, lote_id, item_id):
+    with transaction.atomic():
+        item = get_object_or_404(ItemLoteCliente.objects.select_for_update().select_related('lote'), pk=item_id, lote_id=lote_id)
+        acao = request.POST.get('acao')
+        if acao == 'checagem':
+            indice = request.POST.get('indice', '')
+            if not indice.isdigit() or int(indice) >= len(item.lote.checagens) or request.POST.get('marcado') not in ('0', '1'):
+                return JsonResponse({'erro': 'Checagem inválida.'}, status=400)
+            item.checagens[int(indice)] = request.POST['marcado'] == '1'
+            if all(item.checagens):
+                if item.concluido_em is None:
+                    item.concluido_em = timezone.now()
+                    item.concluido_por = request.user
+            else:
+                item.concluido_em = None
+                item.concluido_por = None
+            item.save(update_fields=['checagens', 'concluido_em', 'concluido_por'])
+        elif acao == 'observacao':
+            item.observacao = request.POST.get('observacao', '').strip()
+            item.save(update_fields=['observacao'])
+        else:
+            return JsonResponse({'erro': 'Ação inválida.'}, status=400)
+    return JsonResponse({'checagens': item.checagens, 'concluido': bool(item.concluido_em), 'data': timezone.localtime(item.concluido_em).strftime('%d/%m/%Y %H:%M') if item.concluido_em else '', 'usuario': item.concluido_por.get_full_name() or item.concluido_por.username if item.concluido_por else '', 'concluidos': item.lote.itens.filter(concluido_em__isnull=False).count()})
+
+
+@login_required(login_url='/login/')
 def clientes(request):
     busca = request.GET.get('busca', '').strip()
     lista = Cliente.objects.filter(ativo=True).order_by(
@@ -911,8 +972,7 @@ def dashboard(request):
         gargalos = {
             'sem_responsavel': Task.objects.filter(encerrada=False, responsavel__isnull=True).count(),
             'sem_movimento': Task.objects.filter(encerrada=False, atualizado_em__lt=limite_parado).count(),
-            'sla_vencido': Task.objects.filter(encerrada=False, prazo_solucao__lt=timezone.now()).count(),
-            'bloqueados': Task.objects.filter(encerrada=False, dependencias__encerrada=False).distinct().count(),
+            'bloqueados': Task.objects.filter(encerrada=False, area='relacionada', dependencias__encerrada=False).distinct().count(),
         }
         return render(request, 'app/dashboard.html', {
             'total_tarefas': total_tarefas,
@@ -1323,7 +1383,24 @@ def comercial(request):
         'view_mode': view_mode,
         'is_admin': request.user.is_superuser,
         'fase_filtro': fase_filtro,
+        'visitas_comerciais': VisitaComercial.objects.all(),
+        'formas_contato_visita': VisitaComercial.FORMAS_CONTATO,
+        'potenciais_visita': VisitaComercial.POTENCIAIS,
     })
+
+
+@login_required(login_url='/login/')
+@require_POST
+def salvar_visita_comercial(request, visita_id=None):
+    visita = get_object_or_404(VisitaComercial, pk=visita_id) if visita_id is not None else None
+    form = VisitaComercialForm(request.POST, instance=visita)
+    if not form.is_valid():
+        return JsonResponse({'erros': form.errors.get_json_data()}, status=400)
+    registro = form.save(commit=False)
+    if visita is None:
+        registro.criado_por = request.user
+    registro.save()
+    return JsonResponse({'id': registro.id, 'url': reverse('editar_visita_comercial', args=[registro.id])})
 
 
 @login_required(login_url='/login/')
@@ -1350,7 +1427,7 @@ def mover_tarefa(request, tarefa_id):
 
 @login_required(login_url='/login/')
 def gerar_ticket_implantacao(request, tarefa_id):
-    permitidas = Task.objects.filter(id=tarefa_id, area='comercial', encerrada=False)
+    permitidas = Task.objects.filter(id=tarefa_id, area='comercial', encerrada=False, tarefa_comercial_simples=False)
     if not request.user.is_superuser:
         permitidas = permitidas.filter(responsavel=request.user)
     comercial = get_object_or_404(permitidas)
@@ -1367,6 +1444,7 @@ def gerar_ticket_implantacao(request, tarefa_id):
         'usuarios': usuarios,
         'clientes': clientes,
         'cliente_form': cliente_form,
+        'parcelas_formulario': list(zip(request.POST.getlist('parcela_valor'), request.POST.getlist('parcela_vencimento'))),
     }
     if request.method != 'POST':
         return render(request, 'app/disparo_novo_cliente.html', contexto)
@@ -1404,6 +1482,9 @@ def gerar_ticket_implantacao(request, tarefa_id):
         responsavel_fiscal = usuarios.get(id=request.POST.get('responsavel_fiscal'))
         mensalidade = valor_decimal('valor_mensalidade', obrigatorio=True)
         implantacao_valor = valor_decimal('valor_implantacao')
+        parcelas = ler_parcelas_implantacao(request.POST)
+        if parcelas:
+            implantacao_valor = sum(Decimal(parcela['valor']) for parcela in parcelas)
         primeira_cobranca = date.fromisoformat(request.POST.get('data_primeira_cobranca', ''))
         previsao_implantacao = date.fromisoformat(request.POST.get('previsao_implantacao', ''))
         if not cliente:
@@ -1436,13 +1517,15 @@ def gerar_ticket_implantacao(request, tarefa_id):
             descricao=(
                 f'Cobrança por boleto.\nMensalidade recorrente: R$ {mensalidade:.2f}.\n'
                 + (f'Valor de implantação: R$ {implantacao_valor:.2f}.\n' if implantacao_valor is not None else 'Sem cobrança de implantação.\n')
+                + ''.join(f'Parcela {i}: R$ {parcela["valor"]}, vencimento {date.fromisoformat(parcela["vencimento"]).strftime("%d/%m/%Y")}.\n' for i, parcela in enumerate(parcelas, 1))
                 + f'Primeira cobrança: {primeira_cobranca.strftime("%d/%m/%Y")}.'
             ),
             area='comercial', fase='novas_cobrancas', status='pendente_netcamp',
             prioridade=comercial.prioridade, responsavel=responsavel_cobranca,
-            cliente=cliente, prazo=primeira_cobranca, origem_disparo=comercial,
+            cliente=cliente, prazo=min([primeira_cobranca] + [date.fromisoformat(parcela['vencimento']) for parcela in parcelas]), origem_disparo=comercial,
             tipo_disparo='cobranca', valor_mensalidade=mensalidade,
             valor_implantacao=implantacao_valor,
+            parcelas_implantacao=parcelas,
             data_primeira_cobranca=primeira_cobranca,
             bloqueia_encerramento=True,
         )
@@ -1474,7 +1557,9 @@ def gerar_ticket_implantacao(request, tarefa_id):
         'Treinamento básico conforme itens do mesmo manual',
         ]
         checklist_cobranca = ['Gerar boleto da primeira mensalidade', 'Enviar boleto ao cliente']
-        if implantacao_valor is not None:
+        if parcelas:
+            checklist_cobranca[:0] = [f'Gerar boleto de implantação — parcela {i}: R$ {parcela["valor"]} ({date.fromisoformat(parcela["vencimento"]).strftime("%d/%m/%Y")})' for i, parcela in enumerate(parcelas, 1)]
+        elif implantacao_valor is not None:
             checklist_cobranca.insert(0, 'Gerar boleto do valor de implantação')
         checklist_planilha = [
             'Enviar planilha fiscal em branco ao cliente',
@@ -1516,6 +1601,28 @@ def gerar_ticket_implantacao(request, tarefa_id):
     return redirect('detalhes_tarefa', tarefa_id=implantacao.id)
 
 
+def ler_parcelas_implantacao(dados):
+    valores = dados.getlist('parcela_valor')
+    vencimentos = dados.getlist('parcela_vencimento')
+    if len(valores) != len(vencimentos) or len(valores) > 120:
+        raise ValueError('Parcelas inválidas.')
+    parcelas = []
+    total = Decimal('0')
+    for texto, vencimento in zip(valores, vencimentos):
+        texto = texto.strip().replace('R$', '').replace(' ', '')
+        if ',' in texto:
+            texto = texto.replace('.', '').replace(',', '.')
+        valor = Decimal(texto)
+        if not valor.is_finite() or valor <= 0 or valor > Decimal('9999999999.99') or valor != valor.quantize(Decimal('0.01')):
+            raise ValueError('Informe valores positivos com até duas casas decimais.')
+        data_parcela = date.fromisoformat(vencimento)
+        total += valor
+        parcelas.append({'valor': f'{valor:.2f}', 'vencimento': data_parcela.isoformat()})
+    if total > Decimal('9999999999.99'):
+        raise ValueError('Total de implantação excede o limite permitido.')
+    return parcelas
+
+
 @login_required(login_url='/login/')
 def criar_tarefa_relacionada(request, tarefa_id):
     tarefa_principal = get_object_or_404(Task, id=tarefa_id)
@@ -1538,6 +1645,7 @@ def criar_tarefa_relacionada(request, tarefa_id):
         'usuarios': usuarios,
         'tipos': tipos,
         'prioridades': prioridades,
+        'parcelas_formulario': list(zip(request.POST.getlist('parcela_valor'), request.POST.getlist('parcela_vencimento'))),
     }
     if request.method != 'POST':
         return render(request, 'app/form_tarefa_relacionada.html', contexto)
@@ -1567,12 +1675,16 @@ def criar_tarefa_relacionada(request, tarefa_id):
         return valor
 
     valor_novo = valor_anterior = valor_adicional = primeira_cobranca = None
+    parcelas = []
     motivo = ''
     if tipo == 'cobranca':
         try:
             valor_novo = decimal_opcional('valor_mensalidade')
             valor_anterior = decimal_opcional('valor_mensal_anterior')
             valor_adicional = decimal_opcional('valor_implantacao')
+            parcelas = ler_parcelas_implantacao(request.POST)
+            if parcelas:
+                valor_adicional = sum(Decimal(parcela['valor']) for parcela in parcelas)
             primeira_cobranca = date.fromisoformat(request.POST.get('data_primeira_cobranca', ''))
             motivo = request.POST.get('motivo_alteracao', '').strip()
             if valor_novo is None or not motivo:
@@ -1597,6 +1709,7 @@ def criar_tarefa_relacionada(request, tarefa_id):
         valor_mensalidade=valor_novo,
         valor_mensal_anterior=valor_anterior,
         valor_implantacao=valor_adicional,
+        parcelas_implantacao=parcelas,
         data_primeira_cobranca=primeira_cobranca,
         motivo_alteracao=motivo,
     )
@@ -1634,8 +1747,16 @@ def criar_tarefa(request):
         area = 'tickets'
     fases_disponiveis = Task.FASES_COMERCIAL if area == 'comercial' else Task.FASES_TICKETS
     users = User.objects.filter(is_active=True).order_by('username')
+    simples = area == 'comercial' and request.POST.get('simples', request.GET.get('simples')) == '1'
+    if simples:
+        fases_disponiveis = [('tarefas_comerciais', 'Tarefas Comerciais'), ('cobrancas_avulsas', 'Cobranças avulsas de clientes')]
+    contexto = {'users': users, 'status_choices': Task.STATUS_CHOICES, 'modulos': Task.MODULOS, 'fases': fases_disponiveis, 'area': area, 'clientes': Cliente.objects.filter(ativo=True), 'simples': simples}
     if request.method == 'POST':
-        status = request.POST.get('status')
+        status = 'pendente_netcamp' if simples else request.POST.get('status')
+        responsavel_informado = request.POST.get('responsavel', '')
+        if simples and (not request.POST.get('titulo', '').strip() or not responsavel_informado.isdigit() or not users.filter(pk=responsavel_informado).exists() or request.POST.get('fase') not in dict(fases_disponiveis)):
+            messages.error(request, 'Informe o título, responsável e coluna da tarefa.')
+            return render(request, 'app/criar_tarefa.html', contexto)
         if status not in dict(Task.STATUS_CHOICES):
             messages.error(request, 'Selecione um status válido.')
             return render(request, 'app/criar_tarefa.html', {
@@ -1644,6 +1765,7 @@ def criar_tarefa(request):
                 'modulos': Task.MODULOS,
                 'fases': fases_disponiveis,
                 'area': area,
+                'simples': simples,
                 'clientes': Cliente.objects.filter(ativo=True),
             })
 
@@ -1656,6 +1778,7 @@ def criar_tarefa(request):
                 'modulos': Task.MODULOS,
                 'fases': fases_disponiveis,
                 'area': area,
+                'simples': simples,
                 'clientes': Cliente.objects.filter(ativo=True),
             })
 
@@ -1705,11 +1828,13 @@ def criar_tarefa(request):
                     'modulos': Task.MODULOS,
                     'fases': fases_disponiveis,
                     'area': area,
+                    'simples': simples,
                     'clientes': Cliente.objects.filter(ativo=True),
                 })
 
         tarefa = Task.objects.create(
             titulo=request.POST['titulo'],
+            tarefa_comercial_simples=simples,
             descricao=request.POST.get('descricao', ''),
             modulo=modulo,
             area=area,
@@ -1762,7 +1887,7 @@ def criar_tarefa(request):
         }
 
         checklist_key = 'comercial' if tarefa.area == 'comercial' else tarefa.fase
-        if checklist_key in checklists_padrao:
+        if not simples and checklist_key in checklists_padrao:
             for descricao in checklists_padrao[checklist_key]:
                 ChecklistItem.objects.create(
                     task=tarefa,
@@ -1770,16 +1895,9 @@ def criar_tarefa(request):
                     criado_por=request.user,
                 )
 
-        messages.success(request, 'Ticket criado com checklists automáticos!')
+        messages.success(request, 'Tarefa comercial criada!' if simples else 'Ticket criado com checklists automáticos!')
         return redirect('comercial' if area == 'comercial' else 'tarefas')
-    return render(request, 'app/criar_tarefa.html', {
-        'users': users,
-        'status_choices': Task.STATUS_CHOICES,
-        'modulos': Task.MODULOS,
-        'fases': fases_disponiveis,
-        'area': area,
-        'clientes': Cliente.objects.filter(ativo=True),
-    })
+    return render(request, 'app/criar_tarefa.html', contexto)
 
 @login_required(login_url='/login/')
 def detalhes_tarefa(request, tarefa_id):
@@ -1890,36 +2008,6 @@ def detalhes_tarefa(request, tarefa_id):
             ).exclude(id=tarefa.responsavel_id)
             tarefa.participantes.set(participantes)
             messages.success(request, 'Participantes atualizados!')
-        elif 'salvar_sla' in request.POST and (request.user.is_superuser or pode_editar):
-            def ler_data_hora(nome):
-                valor = request.POST.get(nome, '').strip()
-                if not valor:
-                    return None
-                resultado = datetime.fromisoformat(valor)
-                return timezone.make_aware(resultado) if timezone.is_naive(resultado) else resultado
-            try:
-                tarefa.prazo_primeira_resposta = ler_data_hora('prazo_primeira_resposta')
-                tarefa.prazo_solucao = ler_data_hora('prazo_solucao')
-            except ValueError:
-                messages.error(request, 'Informe datas de SLA válidas.')
-                return redirect('detalhes_tarefa', tarefa_id=tarefa.id)
-            novo_motivo = request.POST.get('motivo_pausa', '')
-            if novo_motivo not in dict(Task._meta.get_field('motivo_pausa').choices):
-                novo_motivo = ''
-            if tarefa.pausado_desde and not novo_motivo:
-                tarefa.tempo_pausado_segundos += int((timezone.now() - tarefa.pausado_desde).total_seconds())
-                tarefa.pausado_desde = None
-            elif novo_motivo and not tarefa.pausado_desde:
-                tarefa.pausado_desde = timezone.now()
-            tarefa.motivo_pausa = novo_motivo
-            tarefa.save(update_fields=['prazo_primeira_resposta', 'prazo_solucao', 'pausado_desde', 'motivo_pausa', 'tempo_pausado_segundos', 'atualizado_em'])
-            messages.success(request, 'SLA e andamento atualizados!')
-        elif 'salvar_dependencias' in request.POST and (request.user.is_superuser or pode_editar):
-            dependencias = Task.objects.filter(
-                id__in=request.POST.getlist('dependencias'), encerrada=False,
-            ).exclude(id=tarefa.id)
-            tarefa.dependencias.set(dependencias)
-            messages.success(request, 'Dependências atualizadas!')
         elif 'checklist' in request.POST:
             ChecklistItem.objects.create(
                 task=tarefa,
@@ -1932,9 +2020,6 @@ def detalhes_tarefa(request, tarefa_id):
                 autor=request.user,
                 texto=request.POST['texto'],
             )
-            if not tarefa.primeira_resposta_em:
-                tarefa.primeira_resposta_em = timezone.now()
-                tarefa.save(update_fields=['primeira_resposta_em', 'atualizado_em'])
             notificar_comentario(tarefa, request.user)
             messages.success(request, 'Comentário adicionado!')
         elif 'concluir_check' in request.POST:
@@ -1961,11 +2046,11 @@ def detalhes_tarefa(request, tarefa_id):
         'prioridades': prioridades,
         'pode_editar': pode_editar,
         'pode_anexar': pode_editar or request.user.is_superuser,
+        'checklist_pendente': tarefa.checklists.filter(concluido=False),
+        'relacionadas_pendentes': tarefa.tarefas_disparadas.filter(encerrada=False, bloqueia_encerramento=True),
         'clientes': Cliente.objects.filter(
             Q(ativo=True) | Q(id=tarefa.cliente_id)
         ).distinct(),
-        'tarefas_para_dependencia': Task.objects.filter(encerrada=False).exclude(id=tarefa.id).order_by('titulo'),
-        'modelos_processos': ModeloProcesso.objects.filter(ativo=True).prefetch_related('etapas'),
         'agora': timezone.now(),
         'sugestoes_erros': ErroConhecido.objects.filter(modulo=tarefa.modulo)[:5] if tarefa.modulo else ErroConhecido.objects.none(),
         'sugestoes_procedimentos': ProcedimentoInterno.objects.filter(Q(titulo__icontains=tarefa.get_modulo_display()) | Q(conteudo__icontains=tarefa.get_modulo_display()))[:5] if tarefa.modulo else ProcedimentoInterno.objects.none(),
@@ -2376,20 +2461,29 @@ def concluir_rotina(request, rotina_id):
 @login_required(login_url='/login/')
 def encerrar_tarefa(request, tarefa_id):
     tarefa = get_object_or_404(Task, id=tarefa_id)
-    if tarefa.dependencias.filter(encerrada=False).exists():
+    if tarefa.area == 'relacionada' and tarefa.dependencias.filter(encerrada=False).exists():
         messages.error(request, 'Conclua primeiro as dependências deste ticket.')
         return redirect('detalhes_tarefa', tarefa_id=tarefa.id)
     pendencias_bloqueadoras = tarefa.tarefas_disparadas.filter(
         encerrada=False,
         bloqueia_encerramento=True,
     )
-    if pendencias_bloqueadoras.exists():
+    if tarefa.area != 'comercial' and pendencias_bloqueadoras.exists():
         nomes = ', '.join(pendencias_bloqueadoras.values_list('titulo', flat=True)[:3])
         messages.error(
             request,
             f'Este ticket ainda possui tarefas relacionadas obrigatórias pendentes: {nomes}.',
         )
         return redirect('detalhes_tarefa', tarefa_id=tarefa.id)
+    if tarefa.area == 'comercial':
+        pendentes = list(tarefa.checklists.filter(concluido=False).values_list('descricao', flat=True))
+        pendentes += [f'Tarefa relacionada: {titulo}' for titulo in pendencias_bloqueadoras.values_list('titulo', flat=True)]
+        motivo = request.POST.get('motivo_encerramento', '').strip()
+        if pendentes and (request.method != 'POST' or not motivo):
+            messages.error(request, 'Conclua o checklist ou informe o motivo para encerrar com itens pendentes.')
+            return redirect('detalhes_tarefa', tarefa_id=tarefa.id)
+        if pendentes:
+            Comment.objects.create(task=tarefa, autor=request.user, texto='Encerramento comercial com checklist pendente.\nMotivo: ' + motivo + '\nItens pendentes:\n- ' + '\n- '.join(pendentes))
     tarefa.encerrada = True
     tarefa.encerrado_em = timezone.now()
     tarefa.save()
@@ -2415,7 +2509,7 @@ def meu_trabalho(request):
         'hoje': tarefas.filter(prazo=hoje),
         'proximas': tarefas.filter(prazo__gt=hoje).order_by('prazo'),
         'sem_prazo': tarefas.filter(prazo__isnull=True),
-        'bloqueadas': tarefas.filter(dependencias__encerrada=False).distinct(),
+        'bloqueadas': tarefas.filter(area='relacionada', dependencias__encerrada=False).distinct(),
     }
     return render(request, 'app/meu_trabalho.html', {
         'grupos': grupos, 'total': tarefas.count(), 'hoje': hoje,

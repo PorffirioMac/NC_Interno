@@ -982,6 +982,50 @@ class ChecklistComercialTests(TestCase):
                 tarefa = Task.objects.get(titulo=f'Comercial {fase}')
                 self.assertEqual(tarefa.checklists.count(), 10)
 
+    def test_encerramento_comercial_com_pendencias_exige_motivo(self):
+        tarefa = Task.objects.create(titulo='Venda', area='comercial', responsavel=self.usuario)
+        tarefa.checklists.create(descricao='Planilha fiscal', criado_por=self.usuario)
+        relacionada = Task.objects.create(titulo='Implantação fiscal', area='relacionada', origem_disparo=tarefa, bloqueia_encerramento=True)
+        url = reverse('encerrar_tarefa', args=[tarefa.id])
+        self.client.get(url)
+        self.client.post(url, {'motivo_encerramento': '   '})
+        tarefa.refresh_from_db()
+        self.assertFalse(tarefa.encerrada)
+        self.assertContains(self.client.get(reverse('detalhes_tarefa', args=[tarefa.id])), 'Encerrar com checklist pendente')
+        self.client.post(url, {'motivo_encerramento': 'Transferido para ticket de implantação'})
+        tarefa.refresh_from_db()
+        relacionada.refresh_from_db()
+        self.assertTrue(tarefa.encerrada)
+        self.assertFalse(relacionada.encerrada)
+        self.assertFalse(tarefa.checklists.get().concluido)
+        comentario = tarefa.comentarios.get()
+        self.assertEqual(comentario.autor, self.usuario)
+        self.assertIn('Transferido para ticket de implantação', comentario.texto)
+        self.assertIn('Planilha fiscal', comentario.texto)
+
+    def test_encerramento_comercial_sem_pendencias(self):
+        tarefa = Task.objects.create(titulo='Venda concluída', area='comercial', responsavel=self.usuario)
+        tarefa.checklists.create(descricao='Conferido', concluido=True, criado_por=self.usuario)
+        self.client.get(reverse('encerrar_tarefa', args=[tarefa.id]))
+        tarefa.refresh_from_db()
+        self.assertTrue(tarefa.encerrada)
+        self.assertFalse(tarefa.comentarios.exists())
+
+    def test_tarefa_comercial_simples_sem_checklist(self):
+        resposta = self.client.post(reverse('criar_tarefa'), {
+            'area': 'comercial', 'simples': '1', 'titulo': 'Licença extra',
+            'fase': 'tarefas_comerciais', 'responsavel': self.usuario.id,
+        })
+        self.assertRedirects(resposta, reverse('comercial'))
+        tarefa = Task.objects.get(titulo='Licença extra')
+        self.assertTrue(tarefa.tarefa_comercial_simples)
+        self.assertEqual(tarefa.responsavel, self.usuario)
+        self.assertFalse(tarefa.checklists.exists())
+        self.assertEqual(self.client.get(reverse('gerar_ticket_implantacao', args=[tarefa.id])).status_code, 404)
+        self.client.get(reverse('encerrar_tarefa', args=[tarefa.id]))
+        tarefa.refresh_from_db()
+        self.assertTrue(tarefa.encerrada)
+
 
 class RotinaTests(TestCase):
     def setUp(self):
@@ -1690,6 +1734,31 @@ class GerarTicketImplantacaoTests(TestCase):
         cobranca = self.comercial.tarefas_disparadas.get(tipo_disparo='cobranca')
         self.assertIsNone(cobranca.valor_implantacao)
 
+    def test_implantacao_com_parcelas_de_valores_diferentes(self):
+        self.client.force_login(self.comercial.responsavel)
+        url = reverse('gerar_ticket_implantacao', args=[self.comercial.id])
+        dados = {
+            'cliente_id': self.cliente.id, 'responsavel_tecnico': self.tecnico.id,
+            'responsavel_cobranca': self.financeiro.id, 'responsavel_fiscal': self.fiscal.id,
+            'valor_mensalidade': '350,00', 'data_primeira_cobranca': '2027-01-10',
+            'previsao_implantacao': '2027-01-05',
+            'parcela_valor': ['500,00', '300,00'], 'parcela_vencimento': ['2027-01-05', '2027-02-10'],
+        }
+        invalido = dict(dados, parcela_valor=['500,00', '-300,00'])
+        self.assertEqual(self.client.post(url, invalido).status_code, 200)
+        self.assertFalse(self.comercial.tarefas_disparadas.exists())
+        resposta = self.client.post(url, dados)
+        self.assertEqual(resposta.status_code, 302)
+        cobranca = self.comercial.tarefas_disparadas.get(tipo_disparo='cobranca')
+        self.assertEqual(cobranca.valor_mensalidade, Decimal('350.00'))
+        self.assertEqual(cobranca.valor_implantacao, Decimal('800.00'))
+        self.assertEqual(cobranca.parcelas_implantacao, [
+            {'valor': '500.00', 'vencimento': '2027-01-05'},
+            {'valor': '300.00', 'vencimento': '2027-02-10'},
+        ])
+        self.assertEqual(cobranca.prazo, date(2027, 1, 5))
+        self.assertEqual(cobranca.checklists.filter(descricao__icontains='parcela').count(), 2)
+
 
 class TarefasRelacionadasTests(TestCase):
     def setUp(self):
@@ -2176,7 +2245,7 @@ class CaixaEntradaTests(TestCase):
         })
 
         self.assertEqual(resposta.status_code, 302)
-        release = Release.objects.get()
+        release = Release.objects.get(versao='0.0.3')
         self.assertEqual(release.comunicacao.categoria, 'release')
         self.assertEqual(release.comunicacao.entregas.count(), 3)
 

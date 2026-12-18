@@ -30,7 +30,8 @@
         <div class="workspace-marker commercial"><svg class="ui-icon"><use href="#nc-icon-briefcase"></use></svg>Ambiente Comercial</div>
         <div class="actions"><h2>Atividades Comerciais</h2><div style="display:flex;gap:12px;align-items:center;">
             <div class="switch"><a class="btn btn-outline {% if view_mode == 'kanban' %}active{% endif %}" href="?view=kanban{% if fase_filtro %}&amp;fase={{ fase_filtro }}{% endif %}">Kanban</a><a class="btn btn-outline {% if view_mode == 'lista' %}active{% endif %}" href="?view=lista{% if fase_filtro %}&amp;fase={{ fase_filtro }}{% endif %}">Lista</a></div>
-            <a class="btn" href="{% url 'criar_tarefa' %}?area=comercial">+ Nova Tarefa Comercial</a>
+            <a class="btn" href="{% url 'criar_tarefa' %}?area=comercial">+ Criar Ticket Comercial</a>
+            <a class="btn btn-outline" href="{% url 'criar_tarefa' %}?area=comercial&amp;simples=1">+ Criar Tarefa</a>
         </div></div>
         {% if view_mode == 'kanban' %}
         <form id="csrf-form" style="display:none;">{% csrf_token %}</form>
@@ -39,7 +40,7 @@
         <div class="kanban kanban-scroll-area">
             {% for fase_key, fase_nome in fases.items %}<section class="coluna" data-fase="{{ fase_key }}"><h3>{{ fase_nome }}</h3>
                 {% for tarefa in tarefas %}{% if tarefa.fase == fase_key %}<article class="card prioridade-{{ tarefa.prioridade }}" draggable="true" data-mover-url="{% url 'mover_tarefa' tarefa.id %}" data-detalhes-url="{% url 'detalhes_tarefa' tarefa.id %}" role="link" tabindex="0" aria-label="Abrir ticket {{ tarefa.titulo }}">
-                    <h4>{{ tarefa.titulo }}</h4><span class="priority-badge prioridade-{{ tarefa.prioridade }}">{{ tarefa.get_prioridade_display }}</span><p><strong>Cliente:</strong> {{ tarefa.cliente.nome_fantasia|default:'— Sem cliente —' }}</p><p>{{ tarefa.descricao|truncatewords:15 }}</p>
+                    <h4>{{ tarefa.titulo }}</h4>{% if tarefa.tarefa_comercial_simples %}<small>Tarefa comercial</small>{% endif %}<span class="priority-badge prioridade-{{ tarefa.prioridade }}">{{ tarefa.get_prioridade_display }}</span><p><strong>Cliente:</strong> {{ tarefa.cliente.nome_fantasia|default:'— Sem cliente —' }}</p><p>{{ tarefa.descricao|truncatewords:15 }}</p>
                     <div class="meta"><span><svg class="ui-icon"><use href="#nc-icon-user"></use></svg>{{ tarefa.responsavel.username|default:'—' }}</span><span><svg class="ui-icon"><use href="#nc-icon-calendar"></use></svg>{{ tarefa.prazo|date:'d/m/Y'|default:'—' }}</span></div>
                     <div class="meta"><span><svg class="ui-icon"><use href="#nc-icon-comment"></use></svg>{% if tarefa.ultima_atualizacao_comentario %}{{ tarefa.ultima_atualizacao_comentario|date:'d/m/Y H:i' }}{% else %}Nenhum comentário{% endif %}</span></div>
                     <div class="card-footer"><a href="{% url 'detalhes_tarefa' tarefa.id %}">Ver detalhes</a></div>
@@ -53,6 +54,7 @@
             {% for tarefa in tarefas %}<tr><td>{{ tarefa.titulo }}</td><td>{{ tarefa.get_fase_display }}</td><td>{{ tarefa.cliente.nome_fantasia|default:'—' }}</td><td><span class="priority-badge prioridade-{{ tarefa.prioridade }}">{{ tarefa.get_prioridade_display }}</span></td><td>{{ tarefa.responsavel.username|default:'—' }}</td><td>{{ tarefa.prazo|date:'d/m/Y'|default:'—' }}</td><td>{{ tarefa.atualizado_em|date:'d/m/Y H:i' }}</td><td><a href="{% url 'detalhes_tarefa' tarefa.id %}">Ver</a></td></tr>{% endfor %}
         </tbody></table></div>{% else %}<div class="vazio">Nenhuma atividade comercial encontrada.</div>{% endif %}
         {% endif %}
+        {% include 'app/visitas_comerciais_snippet.html' %}
     </main>
     <script>
     document.addEventListener('DOMContentLoaded',function(){

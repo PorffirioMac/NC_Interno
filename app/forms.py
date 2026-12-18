@@ -1,4 +1,13 @@
 from django import forms
+from .models import VisitaComercial
+
+
+class VisitaComercialForm(forms.ModelForm):
+    formas_contato = forms.MultipleChoiceField(choices=VisitaComercial.FORMAS_CONTATO, required=False)
+
+    class Meta:
+        model = VisitaComercial
+        fields = ['nome_cliente', 'endereco', 'nome_contato', 'formas_contato', 'sistema_atual', 'potencial', 'ultima_visita', 'historico']
 from django.contrib.auth.models import User
 import re
 from decimal import Decimal, InvalidOperation

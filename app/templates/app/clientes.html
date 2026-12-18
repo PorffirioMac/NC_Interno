@@ -30,7 +30,7 @@
     <script src="/static/app/theme.js?v=20261015-3"></script>
 </head>
 <body>
-    <div class="topo"><h2>Clientes</h2></div>
+    <div class="topo"><h2>Clientes Ativos</h2></div>
     {% include 'app/base_nav_snippet.html' %}
     <main class="container">
         {% if messages %}<ul class="mensagens">{% for msg in messages %}<li>{{ msg }}</li>{% endfor %}</ul>{% endif %}
@@ -40,14 +40,14 @@
                 <button class="btn" type="submit">Buscar</button>
             </form>
             <div style="display:flex; gap:8px;">
-                <a class="btn btn-secondary" href="{% url 'clientes_inativos' %}">Clientes Inativos</a>
+                <a class="btn btn-secondary" href="{% url 'clientes_inativos' %}">Arquivo de desativados</a>
                 <a class="btn" href="{% url 'criar_cliente' %}">+ Novo Cliente</a>
             </div>
         </div>
         {% if clientes %}
         <div class="table-wrap">
             <table>
-                <thead><tr><th>ID</th><th>ID interno</th><th>Nome Fantasia</th><th>Razão Social</th><th>CNPJ</th><th>Telefone</th></tr></thead>
+                <thead><tr><th>ID</th><th>ID interno</th><th>Nome Fantasia</th><th>Razão Social</th><th>CNPJ</th><th>Telefone</th><th>Ações</th></tr></thead>
                 <tbody>
                     {% for cliente in clientes %}
                     <tr>
@@ -55,6 +55,7 @@
                         <td>#{{ cliente.id }}</td>
                         <td><a href="{% url 'detalhes_cliente' cliente.id %}">{{ cliente.nome_fantasia }}</a></td>
                         <td>{{ cliente.razao_social }}</td><td>{{ cliente.cnpj }}</td><td>{{ cliente.telefone }}</td>
+                        <td><a href="{% url 'detalhes_cliente' cliente.id %}?desativar=1#desativar-cliente">Desativar</a></td>
                     </tr>
                     {% endfor %}
                 </tbody>

@@ -49,6 +49,7 @@
             <a class="voltar" href="{% url 'clientes' %}">← Voltar para Clientes</a>
             <div style="display:flex; gap:8px; flex-wrap:wrap; justify-content:flex-end;">
                 <a class="btn" href="{% url 'editar_cliente' cliente.id %}">Editar cadastro</a>
+                {% if cliente.ativo %}<a class="btn-danger" href="?desativar=1#desativar-cliente">Desativar cliente</a>{% endif %}
                 <a class="btn" href="{% url 'tarefas' %}?view=lista&amp;filtro=todas&amp;cliente={{ cliente.id }}">Ver tickets</a>
             </div>
         </div>
@@ -81,14 +82,14 @@
                 {% for evento in eventos %}<div style="display:grid;grid-template-columns:125px 120px 1fr;gap:12px;padding:12px 0;border-top:1px solid var(--border);"><small>{{ evento.data|date:'d/m/Y H:i' }}</small><strong>{{ evento.tipo }}</strong><div>{% if evento.tarefa %}<a href="{% url 'detalhes_tarefa' evento.tarefa.id %}">{{ evento.titulo|truncatechars:150 }}</a>{% else %}{{ evento.titulo }}{% endif %}{% if evento.autor %}<small> — {{ evento.autor.username }}</small>{% endif %}</div></div>{% empty %}<p>Nenhuma movimentação registrada.</p>{% endfor %}
             </div>
             {% if cliente.ativo %}
-            <div class="cancelamento">
-                <details>
-                    <summary class="btn-danger">Inativar cliente</summary>
+            <div class="cancelamento" id="desativar-cliente" style="scroll-margin-top:100px;">
+                <details {% if request.GET.desativar == '1' %}open{% endif %}>
+                    <summary class="btn-danger">Desativar cliente</summary>
                     <form method="post" action="{% url 'inativar_cliente' cliente.id %}">
                         {% csrf_token %}
                         <label for="motivo_inativacao"><strong>Motivo do cancelamento</strong></label>
                         <textarea id="motivo_inativacao" name="motivo_inativacao" required placeholder="Descreva o motivo do cancelamento da prestação..."></textarea>
-                        <button type="submit" class="btn-danger" onclick="return confirm('Confirma a inativação deste cliente?')">Confirmar inativação</button>
+                        <button type="submit" class="btn-danger" onclick="return confirm('Confirma a desativação deste cliente?')">Confirmar desativação</button>
                     </form>
                 </details>
             </div>

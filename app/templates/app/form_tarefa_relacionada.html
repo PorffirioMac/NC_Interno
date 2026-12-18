@@ -28,8 +28,8 @@
                 <div class="billing" id="camposCobranca">
                     <div><label>Novo valor mensal *</label><input name="valor_mensalidade" value="{{ request.POST.valor_mensalidade }}" inputmode="decimal" placeholder="R$ 0,00"></div>
                     <div><label>Valor mensal anterior</label><input name="valor_mensal_anterior" value="{{ request.POST.valor_mensal_anterior }}" inputmode="decimal" placeholder="R$ 0,00"></div>
-                    <div><label>Valor adicional único</label><input name="valor_implantacao" value="{{ request.POST.valor_implantacao }}" inputmode="decimal" placeholder="R$ 0,00"></div>
-                    <div><label>Data da primeira cobrança *</label><input type="date" name="data_primeira_cobranca" value="{{ request.POST.data_primeira_cobranca }}"></div>
+                    {% include 'app/parcelas_implantacao.html' %}
+                    <div><label>Data da primeira mensalidade *</label><input type="date" name="data_primeira_cobranca" value="{{ request.POST.data_primeira_cobranca }}"></div>
                     <div class="wide"><label>Motivo da alteração *</label><textarea name="motivo_alteracao" placeholder="Ex.: aquisição de novas licenças">{{ request.POST.motivo_alteracao }}</textarea></div>
                     <div class="wide"><strong>Forma de pagamento:</strong> boleto</div>
                 </div>

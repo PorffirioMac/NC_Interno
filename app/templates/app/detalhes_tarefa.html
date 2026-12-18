@@ -110,7 +110,8 @@
                 <p><strong>Mensalidade recorrente:</strong> R$ {{ tarefa.valor_mensalidade|floatformat:2 }}</p>
                 {% if tarefa.valor_mensal_anterior is not None %}<p><strong>Valor mensal anterior:</strong> R$ {{ tarefa.valor_mensal_anterior|floatformat:2 }}</p>{% endif %}
                 <p><strong>Implantação:</strong> {% if tarefa.valor_implantacao is not None %}R$ {{ tarefa.valor_implantacao|floatformat:2 }}{% else %}Sem cobrança{% endif %}</p>
-                <p><strong>Primeira cobrança:</strong> {{ tarefa.data_primeira_cobranca|date:'d/m/Y' }} · <strong>Forma:</strong> Boleto</p>
+                <p><strong>Primeira mensalidade:</strong> {{ tarefa.data_primeira_cobranca|date:'d/m/Y' }} · <strong>Forma:</strong> Boleto</p>
+                {% if tarefa.parcelas_implantacao %}<table style="width:100%;margin-top:12px;"><thead><tr><th>Parcela de implantação</th><th>Valor</th><th>Vencimento</th></tr></thead><tbody>{% for parcela in tarefa.parcelas_implantacao %}<tr><td>{{ forloop.counter }}</td><td>R$ {{ parcela.valor }}</td><td>{{ parcela.vencimento|slice:'8:10' }}/{{ parcela.vencimento|slice:'5:7' }}/{{ parcela.vencimento|slice:':4' }}</td></tr>{% endfor %}</tbody></table>{% endif %}
                 {% if tarefa.motivo_alteracao %}<p><strong>Motivo:</strong> {{ tarefa.motivo_alteracao }}</p>{% endif %}
             </div>
             {% endif %}
@@ -147,10 +148,24 @@
             <!-- BOTÃO DE ENCERRAR / REABRIR -->
             <div style="margin-top: 24px; padding-top: 20px; border-top: 2px solid #eee; display:flex; justify-content:center; align-items:center; gap:10px; flex-wrap:wrap;">
                 {% if not tarefa.encerrada %}
+                {% if tarefa.area == 'comercial' and checklist_pendente or tarefa.area == 'comercial' and relacionadas_pendentes %}
+                <details style="width:100%;">
+                    <summary class="btn" style="background:#28a745;cursor:pointer;">Encerrar com checklist pendente</summary>
+                    <form method="post" action="{% url 'encerrar_tarefa' tarefa.id %}" onsubmit="return confirm('Confirma o encerramento com itens pendentes?')">
+                        {% csrf_token %}
+                        <p>Itens ainda pendentes:</p>
+                        <ul style="padding-left:22px;margin:10px 0;">{% for item in checklist_pendente %}<li>{{ item.descricao }}</li>{% endfor %}{% for item in relacionadas_pendentes %}<li>Tarefa relacionada: {{ item.titulo }}</li>{% endfor %}</ul>
+                        <label for="motivo-encerramento">Motivo do encerramento</label>
+                        <textarea id="motivo-encerramento" name="motivo_encerramento" required placeholder="Ex.: Transferido para ticket de implantação"></textarea>
+                        <button type="submit" class="btn" style="background:#28a745;">Confirmar encerramento</button>
+                    </form>
+                </details>
+                {% else %}
                 <a href="{% url 'encerrar_tarefa' tarefa.id %}" class="btn" style="background: #28a745;" onclick="return confirm('Tem certeza que deseja encerrar este ticket?')">
-                    {% if tarefa.area == 'relacionada' %}Concluir Tarefa{% else %}Encerrar Ticket{% endif %}
+                    {% if tarefa.area == 'relacionada' or tarefa.tarefa_comercial_simples %}Concluir Tarefa{% else %}Encerrar Ticket{% endif %}
                 </a>
-                {% if tarefa.area == 'comercial' %}
+                {% endif %}
+                {% if tarefa.area == 'comercial' and not tarefa.tarefa_comercial_simples %}
                     {% if tarefa.ticket_implantacao %}
                     <a href="{% url 'detalhes_tarefa' tarefa.ticket_implantacao.id %}" class="btn" style="background:#6659d8;"><svg class="ui-icon"><use href="#nc-icon-rocket"></use></svg>Ver Ticket de Implantação</a>
                     {% else %}
@@ -275,21 +290,11 @@
         </div>
 
         <div class="card-detalhe">
-            <h3>Operação, SLA e colaboração</h3>
-            <div class="grid-2">
-                <div><strong>Primeira resposta</strong><p>{% if tarefa.primeira_resposta_em %}{{ tarefa.primeira_resposta_em|date:'d/m/Y H:i' }}{% elif tarefa.prazo_primeira_resposta %}Até {{ tarefa.prazo_primeira_resposta|date:'d/m/Y H:i' }}{% else %}Não configurada{% endif %}</p></div>
-                <div><strong>Prazo de solução</strong><p>{% if tarefa.prazo_solucao %}{{ tarefa.prazo_solucao|date:'d/m/Y H:i' }}{% else %}Não configurado{% endif %}</p></div>
-                <div><strong>Andamento</strong><p>{% if tarefa.motivo_pausa %}{{ tarefa.get_motivo_pausa_display }} desde {{ tarefa.pausado_desde|date:'d/m H:i' }}{% else %}Em andamento{% endif %}</p></div>
-                <div><strong>Dependências abertas</strong><p>{{ tarefa.dependencias.all|length }}</p></div>
-            </div>
-            {% if pode_editar or is_admin %}<details><summary class="btn btn-small">Configurar operação</summary>
-                <form method="post">{% csrf_token %}<input type="hidden" name="salvar_sla" value="1"><div class="grid-2"><label>Prazo da primeira resposta<input type="datetime-local" name="prazo_primeira_resposta" value="{{ tarefa.prazo_primeira_resposta|date:'Y-m-d\TH:i' }}"></label><label>Prazo da solução<input type="datetime-local" name="prazo_solucao" value="{{ tarefa.prazo_solucao|date:'Y-m-d\TH:i' }}"></label></div><label>Estado atual<select name="motivo_pausa"><option value="">Em andamento</option><option value="cliente" {% if tarefa.motivo_pausa == 'cliente' %}selected{% endif %}>Aguardando cliente</option><option value="netcamp" {% if tarefa.motivo_pausa == 'netcamp' %}selected{% endif %}>Aguardando NetCamp</option><option value="netcontroll" {% if tarefa.motivo_pausa == 'netcontroll' %}selected{% endif %}>Aguardando Netcontroll</option></select></label><button class="btn btn-small">Salvar SLA</button></form>
+            <h3>Participantes</h3>
+            {% if pode_editar or is_admin %}<details><summary class="btn btn-small">Editar participantes</summary>
                 <form method="post">{% csrf_token %}<input type="hidden" name="salvar_participantes" value="1"><label>Participantes / acompanhamento<select name="participantes" multiple size="5">{% for usuario_opcao in users %}<option value="{{ usuario_opcao.id }}" {% if usuario_opcao in tarefa.participantes.all %}selected{% endif %}>{{ usuario_opcao.get_full_name|default:usuario_opcao.username }}</option>{% endfor %}</select></label><button class="btn btn-small">Salvar participantes</button></form>
-                <form method="post">{% csrf_token %}<input type="hidden" name="salvar_dependencias" value="1"><label>Este item depende de<select name="dependencias" multiple size="5">{% for item_opcao in tarefas_para_dependencia %}<option value="{{ item_opcao.id }}" {% if item_opcao in tarefa.dependencias.all %}selected{% endif %}>{{ item_opcao.titulo }}</option>{% endfor %}</select></label><button class="btn btn-small">Salvar dependências</button></form>
             </details>{% endif %}
         </div>
-
-        {% if not tarefa.encerrada and modelos_processos and tarefa.area != 'relacionada' %}<div class="card-detalhe"><h3>Disparar processo</h3><form method="post" action="{% url 'aplicar_modelo_processo' tarefa.id %}">{% csrf_token %}<select name="modelo" required><option value="">Selecione um modelo</option>{% for modelo in modelos_processos %}<option value="{{ modelo.id }}">{{ modelo.nome }} ({{ modelo.etapas.count }} etapas)</option>{% endfor %}</select><button class="btn">Criar tarefas do processo</button></form></div>{% endif %}
 
         {% if sugestoes_erros or sugestoes_procedimentos %}<div class="card-detalhe"><h3>Base de conhecimento relacionada</h3>{% for erro in sugestoes_erros %}<p><a href="{% url 'detalhes_erro_conhecido' erro.id %}">Erro: {{ erro.palavra_chave }}</a></p>{% endfor %}{% for procedimento in sugestoes_procedimentos %}<p><a href="{% url 'detalhes_procedimento' procedimento.id %}">Procedimento: {{ procedimento.titulo }}</a></p>{% endfor %}</div>{% endif %}
 

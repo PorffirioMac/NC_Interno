@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Lote de Clientes - NC Interno</title>
+    <link rel="stylesheet" href="/static/app/theme.css?v=20261015-3">
+    <script src="/static/app/theme.js?v=20261015-3"></script>
+    <style>
+        .lotes-wrap { max-width: 1250px; margin: 28px auto; padding: 0 22px; }
+        .lote-form { padding: 22px; margin-bottom: 22px; }
+        .lote-form summary { cursor: pointer; font-weight: 700; }
+        .lote-form label { display: block; margin: 14px 0; }
+        .lote-form label[hidden] { display: none; }
+        .lote-form input,.lote-form select,.lote-form textarea { display: block; width: 100%; padding: 10px; margin-top: 6px; border: 1px solid var(--border); border-radius: 8px; font: inherit; }
+        .lote-form textarea { min-height: 70px; }
+        .lote-card { display: block; padding: 20px; margin-bottom: 14px; text-decoration: none; color: var(--text); }
+        .lote-card h2 { margin: 0 0 8px; }
+        .lote-card small { color: var(--text-muted); }
+        .lote-card progress { display: block; width: 100%; margin: 12px 0 6px; accent-color: #218838; }
+    </style>
+</head>
+<body>
+    <header class="topo"><h2>Lote de Clientes</h2></header>
+    {% include 'app/base_nav_snippet.html' %}
+    <main class="lotes-wrap">
+        {% for message in messages %}<p role="alert">{{ message }}</p>{% endfor %}
+        <details class="card-detalhe lote-form" {% if messages %}open{% endif %}>
+            <summary>Novo Lote</summary>
+            <form method="post">
+                {% csrf_token %}
+                <label>Nome do lote<input name="titulo" maxlength="200" required placeholder="Ex.: Atualização de versão dos clientes"></label>
+                <label>Quantidade de checagens<select id="quantidade"><option>1</option><option>2</option><option>3</option></select></label>
+                <label class="campo-checagem">Nome da checagem 1<input name="checagem" maxlength="100" required placeholder="Ex.: Versão atualizada"></label>
+                <label class="campo-checagem" hidden>Nome da checagem 2<input name="checagem" maxlength="100" disabled></label>
+                <label class="campo-checagem" hidden>Nome da checagem 3<input name="checagem" maxlength="100" disabled></label>
+                <label>Observação geral<textarea name="observacao" placeholder="Instruções para a equipe (opcional)"></textarea></label>
+                <button class="btn" type="submit">Criar lote com todos os clientes ativos</button>
+            </form>
+        </details>
+        <h2>Lotes cadastrados</h2>
+        {% for lote in lotes %}
+            <a class="card-detalhe lote-card" href="{% url 'detalhes_lote_clientes' lote.id %}">
+                <h2>{{ lote.titulo }}</h2>
+                <small>{{ lote.criado_em|date:'d/m/Y H:i' }} · {{ lote.criado_por.get_full_name|default:lote.criado_por.username }}</small>
+                <progress value="{{ lote.concluidos }}" max="{{ lote.total }}"></progress>
+                <strong>{{ lote.concluidos }} de {{ lote.total }} concluídos</strong>
+                {% if lote.concluidos == lote.total %}<span> · Concluído</span>{% endif %}
+            </a>
+        {% empty %}<p>Nenhum lote cadastrado.</p>{% endfor %}
+    </main>
+    <script>
+        const quantidade = document.getElementById('quantidade');
+        quantidade.addEventListener('change', () => {
+            document.querySelectorAll('.campo-checagem').forEach((campo, indice) => {
+                const ativo = indice < Number(quantidade.value);
+                campo.hidden = !ativo;
+                campo.querySelector('input').disabled = !ativo;
+                campo.querySelector('input').required = ativo;
+            });
+        });
+    </script>
+</body>
+</html>

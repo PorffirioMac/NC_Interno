@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ lote.titulo }} - NC Interno</title>
+    <link rel="stylesheet" href="/static/app/theme.css?v=20261015-3">
+    <script src="/static/app/theme.js?v=20261015-3"></script>
+    <style>
+        .lotes-wrap { max-width: 1500px; margin: 28px auto; padding: 0 22px; }
+        .lote-info { padding: 20px; margin: 18px 0; }
+        .lote-info progress { width: 100%; accent-color: #218838; margin: 12px 0; }
+        .lote-filtros { display: flex; gap: 12px; flex-wrap: wrap; margin: 16px 0; }
+        .lote-filtros input,.lote-filtros select { padding: 10px; border: 1px solid var(--border); border-radius: 8px; }
+        .lote-tabela { overflow-x: auto; }
+        .lote-tabela table { width: 100%; border-collapse: collapse; min-width: 800px; }
+        .lote-tabela th,.lote-tabela td { padding: 12px 10px; border-bottom: 1px solid var(--border); text-align: left; }
+        .lote-tabela tr.pendente td { background: color-mix(in srgb, #d92d20 13%, var(--surface)) !important; }
+        .lote-tabela tr.concluida td { background: color-mix(in srgb, #218838 18%, var(--surface)) !important; }
+        .lote-tabela tr.pendente td:first-child { border-left: 4px solid #d92d20; }
+        .lote-tabela tr.concluida td:first-child { border-left: 4px solid #218838; }
+        .lote-tabela .check { text-align: center; }
+        .lote-tabela input[type=checkbox] { width: 22px; height: 22px; accent-color: #218838; cursor: pointer; }
+        .lote-tabela textarea { width: 100%; min-width: 160px; min-height: 42px; padding: 8px; border: 1px solid var(--border); border-radius: 6px; resize: vertical; }
+        .lote-tabela small { display: block; color: var(--text-muted); }
+        .lote-tabela .pendente .estado { color: #c62828; font-weight: 700; }
+        html[data-theme=dark] .lote-tabela .pendente .estado { color: #ff9993; }
+        .lote-tabela .concluida .estado { font-weight: 700; }
+        .lote-tabela [hidden] { display: none !important; }
+    </style>
+</head>
+<body>
+    <header class="topo"><h2>Lote de Clientes</h2></header>
+    {% include 'app/base_nav_snippet.html' %}
+    <main class="lotes-wrap">
+        <a href="{% url 'lotes_clientes' %}">← Voltar aos lotes</a>
+        <section class="card-detalhe lote-info">
+            <h1>{{ lote.titulo }}</h1>
+            {% if lote.observacao %}<p>{{ lote.observacao|linebreaksbr }}</p>{% endif %}
+            <progress id="progresso" max="{{ total }}" value="{{ concluidos }}"></progress>
+            <strong><span id="concluidos">{{ concluidos }}</span> de {{ total }} clientes concluídos</strong>
+        </section>
+        <div class="lote-filtros"><input id="busca" type="search" placeholder="Buscar cliente ou ID"><select id="filtro"><option value="todos">Todos os clientes</option><option value="pendente">Pendentes</option><option value="concluida">Concluídos</option></select></div>
+        <p id="aviso" role="status" aria-live="polite"></p>
+        <div class="card-detalhe lote-tabela">
+            <table>
+                <thead><tr><th>ID</th><th>Cliente</th>{% for nome in lote.checagens %}<th class="check">{{ nome }}</th>{% endfor %}<th>Observação</th><th>Status</th><th>Conclusão</th></tr></thead>
+                <tbody>
+                    {% for item in itens %}
+                    <tr class="{% if item.concluido_em %}concluida{% else %}pendente{% endif %}" data-url="{% url 'atualizar_item_lote' lote.id item.id %}" data-busca="{{ item.cliente.codigo|default:'' }} {{ item.cliente.nome_fantasia }} {{ item.cliente.razao_social }}">
+                        <td>{{ item.cliente.codigo|default:'—' }}</td>
+                        <td><a href="{% url 'detalhes_cliente' item.cliente.id %}">{{ item.cliente.nome_fantasia }}</a>{% if not item.cliente.ativo %}<small>Cliente atualmente desativado</small>{% endif %}</td>
+                        {% for marcado in item.checagens %}<td class="check"><input type="checkbox" data-indice="{{ forloop.counter0 }}" aria-label="Checagem {{ forloop.counter }} de {{ item.cliente.nome_fantasia }}" {% if marcado %}checked{% endif %}></td>{% endfor %}
+                        <td><textarea aria-label="Observação de {{ item.cliente.nome_fantasia }}">{{ item.observacao }}</textarea><button type="button" class="btn salvar-observacao">Salvar</button></td>
+                        <td class="estado">{% if item.concluido_em %}Concluído{% else %}Pendente{% endif %}</td>
+                        <td><span class="data">{{ item.concluido_em|date:'d/m/Y H:i' }}</span><small class="usuario">{% if item.concluido_por %}{{ item.concluido_por.get_full_name|default:item.concluido_por.username }}{% endif %}</small></td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        <form hidden>{% csrf_token %}</form>
+    </main>
+    <script>
+        const linhas = Array.from(document.querySelectorAll('tr[data-url]'));
+        const aviso = document.getElementById('aviso');
+        const normalizar = texto => texto.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+        function filtrar() {
+            const busca = normalizar(document.getElementById('busca').value);
+            const filtro = document.getElementById('filtro').value;
+            linhas.forEach(linha => linha.hidden = !normalizar(linha.dataset.busca).includes(busca) || (filtro !== 'todos' && !linha.classList.contains(filtro)));
+        }
+        document.getElementById('busca').addEventListener('input', filtrar);
+        document.getElementById('filtro').addEventListener('change', filtrar);
+        let fila = Promise.resolve();
+        function salvar(linha, dados, restaurar) {
+            const controles = linha.querySelectorAll('input, button, textarea');
+            controles.forEach(controle => controle.disabled = true);
+            fila = fila.then(async () => {
+                try {
+                    const resposta = await fetch(linha.dataset.url, {method: 'POST', headers: {'X-CSRFToken': document.querySelector('[name=csrfmiddlewaretoken]').value}, body: new URLSearchParams(dados)});
+                    if (!resposta.ok) throw new Error('Falha ao salvar');
+                    const resultado = await resposta.json();
+                    linha.querySelectorAll('input[type=checkbox]').forEach((campo, indice) => campo.checked = resultado.checagens[indice]);
+                    linha.classList.toggle('concluida', resultado.concluido);
+                    linha.classList.toggle('pendente', !resultado.concluido);
+                    linha.querySelector('.estado').textContent = resultado.concluido ? 'Concluído' : 'Pendente';
+                    linha.querySelector('.data').textContent = resultado.data;
+                    linha.querySelector('.usuario').textContent = resultado.usuario;
+                    document.getElementById('concluidos').textContent = resultado.concluidos;
+                    document.getElementById('progresso').value = resultado.concluidos;
+                    aviso.textContent = 'Alteração salva.';
+                    filtrar();
+                } catch (erro) {
+                    if (restaurar) restaurar();
+                    aviso.textContent = 'Não foi possível salvar. Tente novamente ou atualize a página.';
+                } finally {
+                    controles.forEach(controle => controle.disabled = false);
+                }
+            });
+        }
+        linhas.forEach(linha => {
+            linha.querySelectorAll('input[type=checkbox]').forEach(campo => campo.addEventListener('change', () => {
+                const marcado = campo.checked;
+                salvar(linha, {acao: 'checagem', indice: campo.dataset.indice, marcado: marcado ? '1' : '0'}, () => campo.checked = !marcado);
+            }));
+            linha.querySelector('.salvar-observacao').addEventListener('click', () => salvar(linha, {acao: 'observacao', observacao: linha.querySelector('textarea').value}));
+        });
+    </script>
+</body>
+</html>

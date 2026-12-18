@@ -1,0 +1,11 @@
+<tr data-url="{% if visita %}{% url 'editar_visita_comercial' visita.id %}{% else %}{% url 'criar_visita_comercial' %}{% endif %}" data-nova="{% if visita %}0{% else %}1{% endif %}">
+    <td><input name="nome_cliente" maxlength="200" required aria-label="Nome do cliente" value="{{ visita.nome_cliente|default:'' }}"></td>
+    <td><textarea name="endereco" maxlength="300" aria-label="Endereço">{{ visita.endereco|default:'' }}</textarea></td>
+    <td><input name="nome_contato" maxlength="200" aria-label="Nome do contato" value="{{ visita.nome_contato|default:'' }}"></td>
+    <td>{% for valor, nome in formas_contato_visita %}<label class="contato-opcao"><input type="checkbox" name="formas_contato" value="{{ valor }}" {% if visita and valor in visita.formas_contato %}checked{% endif %}>{{ nome }}</label>{% endfor %}</td>
+    <td><input name="sistema_atual" maxlength="200" aria-label="Sistema atual" value="{{ visita.sistema_atual|default:'' }}"></td>
+    <td><select name="potencial" aria-label="Potencial">{% for valor, nome in potenciais_visita %}<option value="{{ valor }}" {% if visita.potencial == valor %}selected{% endif %}>{{ nome }}</option>{% endfor %}</select></td>
+    <td><input type="date" name="ultima_visita" aria-label="Data da última visita" value="{{ visita.ultima_visita|date:'Y-m-d' }}"></td>
+    <td><textarea name="historico" aria-label="Histórico">{{ visita.historico|default:'' }}</textarea></td>
+    <td><button type="button" class="btn salvar-visita">Salvar</button><small class="visita-estado" role="status">{% if visita %}Salvo{% endif %}</small></td>
+</tr>

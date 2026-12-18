@@ -40,6 +40,55 @@ class Cliente(models.Model):
         return self.nome_fantasia
 
 
+class VisitaComercial(models.Model):
+    FORMAS_CONTATO = [
+        ('mensagem', 'Mensagem'), ('ligacao', 'Ligação'),
+        ('rede_social', 'Rede Social'), ('visita', 'Visita'), ('email', 'Email'),
+    ]
+    POTENCIAIS = [('', 'Sem classificação'), ('alto', 'Alto'), ('medio', 'Médio'), ('baixo', 'Baixo')]
+
+    nome_cliente = models.CharField('Nome do cliente', max_length=200)
+    endereco = models.CharField('Endereço', max_length=300, blank=True)
+    nome_contato = models.CharField('Nome do contato', max_length=200, blank=True)
+    formas_contato = models.JSONField(default=list, blank=True)
+    sistema_atual = models.CharField(max_length=200, blank=True)
+    potencial = models.CharField(max_length=10, choices=POTENCIAIS, blank=True, default='')
+    ultima_visita = models.DateField(null=True, blank=True)
+    historico = models.TextField(blank=True)
+    criado_por = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, related_name='visitas_comerciais_criadas')
+    criado_em = models.DateTimeField(auto_now_add=True)
+    atualizado_em = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-criado_em']
+
+
+class LoteClientes(models.Model):
+    titulo = models.CharField(max_length=200)
+    checagens = models.JSONField(default=list)
+    observacao = models.TextField(blank=True)
+    criado_por = models.ForeignKey(User, on_delete=models.SET_NULL, null=True)
+    criado_em = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-criado_em']
+
+    def __str__(self):
+        return self.titulo
+
+
+class ItemLoteCliente(models.Model):
+    lote = models.ForeignKey(LoteClientes, on_delete=models.CASCADE, related_name='itens')
+    cliente = models.ForeignKey(Cliente, on_delete=models.PROTECT, related_name='itens_lotes')
+    checagens = models.JSONField(default=list)
+    observacao = models.TextField(blank=True)
+    concluido_em = models.DateTimeField(null=True, blank=True)
+    concluido_por = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['lote', 'cliente'], name='cliente_unico_por_lote')]
+
+
 class ErroConhecido(models.Model):
     MODULOS = MODULOS_SISTEMA
 
@@ -165,6 +214,7 @@ class Task(models.Model):
         ('cobrancas_avulsas', 'Cobranças avulsas de clientes'),
         ('novas_cobrancas', 'Novas Cobranças'),
         ('planilha_fiscal', 'Planilha Fiscal'),
+        ('tarefas_comerciais', 'Tarefas Comerciais'),
     ]
 
     FASES = FASES_TICKETS + FASES_COMERCIAL
@@ -209,6 +259,7 @@ class Task(models.Model):
         ('urgente', 'Urgente'),
     ], default='media')
     encerrada = models.BooleanField('Encerrada', default=False)
+    tarefa_comercial_simples = models.BooleanField(default=False)
     encerrado_em = models.DateTimeField('Encerrado em', null=True, blank=True)
     responsavel = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name='tarefas')
     lead = models.ForeignKey(Lead, on_delete=models.CASCADE, null=True, blank=True, related_name='tarefas')
@@ -288,6 +339,7 @@ class Task(models.Model):
     valor_implantacao = models.DecimalField(
         max_digits=12, decimal_places=2, null=True, blank=True,
     )
+    parcelas_implantacao = models.JSONField(default=list, blank=True)
     data_primeira_cobranca = models.DateField(null=True, blank=True)
     motivo_alteracao = models.TextField(blank=True)
     bloqueia_encerramento = models.BooleanField(default=False)

@@ -1,0 +1,37 @@
+<fieldset class="wide" id="parcelas-implantacao" style="padding:16px;border:1px solid var(--border);border-radius:10px;min-width:0;">
+    <legend>Parcelas de implantação ou serviço adicional (opcional)</legend>
+    <p style="margin:0 0 12px;color:var(--text-muted);">Adicione uma parcela por boleto, com valor e vencimento próprios.</p>
+    <div id="lista-parcelas">
+        {% for valor, vencimento in parcelas_formulario %}
+        <div class="parcela-linha" style="display:grid;grid-template-columns:1fr 1fr auto;gap:10px;margin-bottom:10px;align-items:end;">
+            <label>Valor (R$)<input name="parcela_valor" inputmode="decimal" value="{{ valor }}" required></label>
+            <label>Vencimento<input type="date" name="parcela_vencimento" value="{{ vencimento }}" required></label>
+            <button type="button" class="btn secondary remover-parcela">Remover</button>
+        </div>
+        {% endfor %}
+    </div>
+    <button type="button" class="btn secondary" id="adicionar-parcela">+ Adicionar parcela</button>
+    <template id="modelo-parcela">
+        <div class="parcela-linha" style="display:grid;grid-template-columns:1fr 1fr auto;gap:10px;margin-bottom:10px;align-items:end;">
+            <label>Valor (R$)<input name="parcela_valor" inputmode="decimal" placeholder="0,00" required></label>
+            <label>Vencimento<input type="date" name="parcela_vencimento" required></label>
+            <button type="button" class="btn secondary remover-parcela">Remover</button>
+        </div>
+    </template>
+    <script>
+        (() => {
+            const lista = document.getElementById('lista-parcelas');
+            document.getElementById('adicionar-parcela').addEventListener('click', () => {
+                if (lista.children.length >= 120) return;
+                const fragmento = document.getElementById('modelo-parcela').content.cloneNode(true);
+                const campo = fragmento.querySelector('input');
+                lista.append(fragmento);
+                campo.focus();
+            });
+            lista.addEventListener('click', evento => {
+                const botao = evento.target.closest('.remover-parcela');
+                if (botao) botao.closest('.parcela-linha').remove();
+            });
+        })();
+    </script>
+</fieldset>

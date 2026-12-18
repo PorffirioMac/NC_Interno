@@ -1,0 +1,108 @@
+<style>
+    .visitas-section { margin-top: 32px; }
+    .visitas-toolbar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 16px 0; }
+    .visitas-toolbar input { flex: 1; min-width: 180px; padding: 10px; border: 1px solid var(--border); border-radius: 8px; }
+    .visitas-table { min-width: 1570px; table-layout: fixed; }
+    .visitas-table th,.visitas-table td { padding: 10px; vertical-align: top; }
+    .visitas-table input:not([type=checkbox]),.visitas-table textarea,.visitas-table select { width: 100%; padding: 9px; border: 1px solid var(--border); border-radius: 7px; font: inherit; }
+    .visitas-table textarea { min-height: 90px; resize: vertical; }
+    .visitas-table .contato-opcao { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; font-size: 12px; }
+    .visitas-table input[type=checkbox] { width: 16px; height: 16px; accent-color: var(--primary); }
+    .visitas-table select.potencial-alto { background: #d8f3dc !important; color: #166534 !important; }
+    .visitas-table select.potencial-medio { background: #fff1b8 !important; color: #795500 !important; }
+    .visitas-table select.potencial-baixo { background: #fbd8d5 !important; color: #9b1c1c !important; }
+    .visitas-table tr[hidden] { display: none !important; }
+    .visitas-table .visita-estado { display: block; margin-top: 7px; font-size: 12px; color: var(--text-muted); }
+    .visitas-table .visita-estado.erro { color: #c62828; }
+    html[data-theme=dark] .visitas-table .visita-estado.erro { color: #ff9993; }
+    .visitas-table .btn { padding: 8px 12px; }
+</style>
+<section class="visitas-section" id="visitas-comerciais">
+    <h2>Controle de visitas de clientes</h2>
+    <div class="visitas-toolbar">
+        <input id="busca-visitas" type="search" placeholder="Buscar cliente, contato ou sistema" aria-label="Buscar visitas">
+        <button type="button" id="nova-visita" class="btn">+ Novo cliente</button>
+    </div>
+    <div class="table-wrap">
+        <table class="visitas-table">
+            <colgroup><col style="width:190px"><col style="width:220px"><col style="width:160px"><col style="width:135px"><col style="width:155px"><col style="width:155px"><col style="width:155px"><col style="width:280px"><col style="width:120px"></colgroup>
+            <thead><tr><th>Nome do cliente *</th><th>Endereço</th><th>Nome do contato</th><th>Forma de contato</th><th>Sistema atual</th><th>Potencial</th><th>Última visita</th><th>Histórico</th><th>Ações</th></tr></thead>
+            <tbody id="linhas-visitas">
+                {% for visita in visitas_comerciais %}
+                    {% include 'app/visita_comercial_linha.html' %}
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    <template id="modelo-visita">{% include 'app/visita_comercial_linha.html' with visita=None %}</template>
+    <form hidden id="csrf-visitas">{% csrf_token %}</form>
+</section>
+<script>
+    (() => {
+        const corpo = document.getElementById('linhas-visitas');
+        const busca = document.getElementById('busca-visitas');
+        const token = document.querySelector('#csrf-visitas [name=csrfmiddlewaretoken]').value;
+        const normalizar = texto => texto.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+        function atualizarCor(linha) {
+            const campo = linha.querySelector('[name=potencial]');
+            campo.className = campo.value ? 'potencial-' + campo.value : '';
+        }
+        function filtrar() {
+            const termo = normalizar(busca.value);
+            corpo.querySelectorAll('tr').forEach(linha => {
+                const texto = ['nome_cliente', 'nome_contato', 'sistema_atual', 'endereco'].map(nome => linha.querySelector(`[name=${nome}]`).value).join(' ');
+                linha.hidden = linha.dataset.nova !== '1' && !normalizar(texto).includes(termo);
+            });
+        }
+        async function salvar(linha) {
+            const nome = linha.querySelector('[name=nome_cliente]');
+            if (!nome.reportValidity()) return;
+            const estado = linha.querySelector('.visita-estado');
+            const campos = Array.from(linha.querySelectorAll('input, select, textarea'));
+            const dados = new URLSearchParams();
+            campos.forEach(campo => {
+                if (campo.type !== 'checkbox' || campo.checked) dados.append(campo.name, campo.value);
+            });
+            const botao = linha.querySelector('.salvar-visita');
+            botao.disabled = true;
+            campos.forEach(campo => campo.disabled = true);
+            estado.classList.remove('erro');
+            estado.textContent = 'Salvando...';
+            try {
+                const resposta = await fetch(linha.dataset.url, {method: 'POST', headers: {'X-CSRFToken': token}, body: dados});
+                const resultado = await resposta.json();
+                if (!resposta.ok) {
+                    const erros = Object.values(resultado.erros || {}).flat().map(erro => erro.message).join(' ');
+                    throw new Error(erros || 'Falha ao salvar.');
+                }
+                linha.dataset.url = resultado.url;
+                linha.dataset.nova = '0';
+                estado.textContent = 'Salvo';
+                filtrar();
+            } catch (erro) {
+                estado.textContent = erro.message;
+                estado.classList.add('erro');
+            } finally {
+                botao.disabled = false;
+                campos.forEach(campo => campo.disabled = false);
+            }
+        }
+        function configurar(linha) {
+            atualizarCor(linha);
+            linha.addEventListener('input', () => {
+                atualizarCor(linha);
+                linha.querySelector('.visita-estado').textContent = 'Alterações pendentes';
+            });
+            linha.querySelector('.salvar-visita').addEventListener('click', () => salvar(linha));
+        }
+        corpo.querySelectorAll('tr').forEach(configurar);
+        busca.addEventListener('input', filtrar);
+        document.getElementById('nova-visita').addEventListener('click', () => {
+            const fragmento = document.getElementById('modelo-visita').content.cloneNode(true);
+            const linha = fragmento.querySelector('tr');
+            corpo.prepend(fragmento);
+            configurar(linha);
+            linha.querySelector('[name=nome_cliente]').focus();
+        });
+    })();
+</script>
