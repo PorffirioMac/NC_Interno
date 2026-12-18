@@ -228,7 +228,7 @@ class PainelNotificacoesTests(TestCase):
         self.assertEqual(resposta.json()['total'], 2)
         self.assertEqual(
             resposta.json()['assinatura'],
-            f'{notificacao.id}:{entrega.id}:0:0:0:0',
+            f'{notificacao.id}:{entrega.id}:0:0:0:0:0',
         )
         self.assertEqual(resposta['Cache-Control'], 'no-store')
 

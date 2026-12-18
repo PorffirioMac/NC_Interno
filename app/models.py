@@ -355,6 +355,22 @@ class Task(models.Model):
         return self.dependencias.filter(encerrada=False).exists()
 
 
+class ConfirmacaoNovoCliente(models.Model):
+    tarefa = models.ForeignKey(Task, on_delete=models.CASCADE, related_name='confirmacoes_novo_cliente')
+    usuario = models.ForeignKey(User, on_delete=models.CASCADE)
+    confirmado_em = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['tarefa', 'usuario'], name='confirmacao_novo_cliente_unica')]
+
+
+def novos_clientes_pendentes(usuario):
+    return Task.objects.filter(
+        area='comercial', fase='aprovado_aguardando_implantacao',
+        encerrada=False, tarefa_comercial_simples=False,
+    ).exclude(pk__in=ConfirmacaoNovoCliente.objects.filter(usuario=usuario).values('tarefa_id')).order_by('-id')
+
+
 class ModeloProcesso(models.Model):
     nome = models.CharField(max_length=180, unique=True)
     descricao = models.TextField(blank=True)

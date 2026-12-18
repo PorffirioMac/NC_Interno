@@ -23,7 +23,7 @@ from .forms import (
     ProcedimentoInternoForm, ReleaseForm, RotinaForm, SolicitacaoReleaseForm,
     SugestaoDesenvolvimentoForm,
 )
-from .models import LoteClientes, ItemLoteCliente, VisitaComercial
+from .models import LoteClientes, ItemLoteCliente, VisitaComercial, ConfirmacaoNovoCliente, novos_clientes_pendentes
 from .forms import VisitaComercialForm
 from .models import (
     AnexoErroConhecido, AnexoProcedimento, AnexoSugestaoDesenvolvimento,
@@ -154,6 +154,14 @@ def confirmar_despesa_popup(request, despesa_id):
 
 
 @login_required(login_url='/login/')
+@require_POST
+def confirmar_novo_cliente_popup(request, tarefa_id):
+    tarefa = get_object_or_404(Task, pk=tarefa_id, area='comercial', fase='aprovado_aguardando_implantacao', tarefa_comercial_simples=False, encerrada=False)
+    ConfirmacaoNovoCliente.objects.get_or_create(tarefa=tarefa, usuario=request.user)
+    return JsonResponse({'ok': True})
+
+
+@login_required(login_url='/login/')
 def status_notificacoes(request):
     resumo_notificacoes = Notificacao.objects.filter(
         destinatario=request.user,
@@ -217,6 +225,7 @@ def status_notificacoes(request):
         int(resumo_plantao['ultima_atualizacao'].timestamp() * 1000)
         if resumo_plantao['ultima_atualizacao'] else 0
     )
+    novos_clientes = list(novos_clientes_pendentes(request.user))
     resposta = JsonResponse({
         'total': (
             resumo_notificacoes['total']
@@ -224,6 +233,7 @@ def status_notificacoes(request):
             + total_despesas
             + len(rotinas_pendentes)
             + resumo_plantao['total']
+            + len(novos_clientes)
         ),
         'assinatura': (
             f"{resumo_notificacoes['ultima'] or 0}:"
@@ -231,8 +241,9 @@ def status_notificacoes(request):
             f"{ultima_despesa}:"
             f"{marcador_rotina}:"
             f"{marcador_plantao}:"
-            f"{marcador_pessoal}"
+            f"{marcador_pessoal}:{max((tarefa.id for tarefa in novos_clientes), default=0)}"
         ),
+        'novos_clientes': [{'id': tarefa.id, 'titulo': tarefa.titulo, 'url': reverse('detalhes_tarefa', args=[tarefa.id]), 'confirmar_url': reverse('confirmar_novo_cliente_popup', args=[tarefa.id])} for tarefa in novos_clientes],
     })
     resposta['Cache-Control'] = 'no-store'
     return resposta
@@ -1383,6 +1394,12 @@ def comercial(request):
         'view_mode': view_mode,
         'is_admin': request.user.is_superuser,
         'fase_filtro': fase_filtro,
+    })
+
+
+@login_required(login_url='/login/')
+def visitas_comerciais(request):
+    return render(request, 'app/visitas_comerciais.html', {
         'visitas_comerciais': VisitaComercial.objects.all(),
         'formas_contato_visita': VisitaComercial.FORMAS_CONTATO,
         'potenciais_visita': VisitaComercial.POTENCIAIS,

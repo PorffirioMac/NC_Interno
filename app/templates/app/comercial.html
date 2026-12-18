@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="pt-br">
 <head>
     <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -21,7 +21,7 @@
         table { width:100%; border-collapse:collapse; min-width:900px; } th,td { padding:14px 16px; text-align:left; border-bottom:1px solid #e8eaef; } th { background:#f6f8fb; }
         .vazio { text-align:center; color:#777; padding:30px; }
     </style>
-    <link rel="stylesheet" href="/static/app/theme.css?v=20261015-3"><script src="/static/app/theme.js?v=20261015-3"></script>
+    <link rel="stylesheet" href="/static/app/theme.css?v=20261015-3"><script src="/static/app/theme.js?v=20261218-1"></script>
 </head>
 <body>
     <div class="topo"><h2><svg class="ui-icon"><use href="#nc-icon-briefcase"></use></svg>Comercial</h2></div>
@@ -54,7 +54,6 @@
             {% for tarefa in tarefas %}<tr><td>{{ tarefa.titulo }}</td><td>{{ tarefa.get_fase_display }}</td><td>{{ tarefa.cliente.nome_fantasia|default:'—' }}</td><td><span class="priority-badge prioridade-{{ tarefa.prioridade }}">{{ tarefa.get_prioridade_display }}</span></td><td>{{ tarefa.responsavel.username|default:'—' }}</td><td>{{ tarefa.prazo|date:'d/m/Y'|default:'—' }}</td><td>{{ tarefa.atualizado_em|date:'d/m/Y H:i' }}</td><td><a href="{% url 'detalhes_tarefa' tarefa.id %}">Ver</a></td></tr>{% endfor %}
         </tbody></table></div>{% else %}<div class="vazio">Nenhuma atividade comercial encontrada.</div>{% endif %}
         {% endif %}
-        {% include 'app/visitas_comerciais_snippet.html' %}
     </main>
     <script>
     document.addEventListener('DOMContentLoaded',function(){

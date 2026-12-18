@@ -24,10 +24,13 @@ class VisitasComerciaisTests(TestCase):
         self.assertEqual(registro.formas_contato, ['mensagem', 'visita'])
         self.assertEqual(registro.potencial, 'alto')
         self.assertEqual(registro.historico, 'Contato realizado.')
+        pagina = self.client.get(reverse('visitas_comerciais'))
+        self.assertContains(pagina, 'Controle de visitas de clientes')
+        self.assertContains(pagina, 'Restaurante Teste')
         for modo in ('kanban', 'lista'):
             pagina = self.client.get(reverse('comercial'), {'view': modo})
-            self.assertContains(pagina, 'Controle de visitas de clientes')
-            self.assertContains(pagina, 'Restaurante Teste')
+            self.assertNotContains(pagina, 'Controle de visitas de clientes')
+            self.assertContains(pagina, reverse('visitas_comerciais'))
 
     def test_validacao(self):
         for dados in ({'nome_cliente': ''}, {'nome_cliente': 'Cliente', 'potencial': 'invalido'}, {'nome_cliente': 'Cliente', 'formas_contato': ['invalido']}):

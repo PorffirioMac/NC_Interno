@@ -269,6 +269,56 @@
         const chaveSessao = 'ncinterno-avisos-sessao-' + usuarioId;
         let assinaturaAtual = painel.dataset.unreadSignature || '0:0';
         let totalAtual = Number(painel.dataset.unreadCount || 0);
+        const secaoNovosClientes = document.getElementById('notificationNewClients');
+        const linhasNovosClientes = document.getElementById('notificationNewClientsRows');
+        let confirmacaoNovoClienteEmCurso = false;
+
+        function atualizarNovosClientes(avisos) {
+            if (!linhasNovosClientes || !Array.isArray(avisos) || confirmacaoNovoClienteEmCurso) return false;
+            const anteriores = new Set(Array.from(linhasNovosClientes.children, linha => linha.dataset.newClientId));
+            const novidade = avisos.some(aviso => !anteriores.has(String(aviso.id)));
+            const diferenca = avisos.length - anteriores.size;
+            if (diferenca || novidade) {
+                linhasNovosClientes.replaceChildren();
+                avisos.forEach(aviso => {
+                    const linha = document.createElement('div');
+                    linha.className = 'notification-update-row';
+                    linha.dataset.newClientId = aviso.id;
+                    const link = document.createElement('a');
+                    link.className = 'notification-item finance';
+                    link.href = aviso.url;
+                    const ponto = document.createElement('span');
+                    ponto.className = 'notification-dot';
+                    const texto = document.createElement('span');
+                    const titulo = document.createElement('strong');
+                    titulo.textContent = aviso.titulo;
+                    const subtitulo = document.createElement('small');
+                    subtitulo.textContent = 'Aprovado, aguardando implantação';
+                    texto.append(titulo, subtitulo);
+                    link.append(ponto, texto);
+                    const botao = document.createElement('button');
+                    botao.type = 'button';
+                    botao.className = 'notification-dismiss';
+                    botao.dataset.dismissUrl = aviso.confirmar_url;
+                    botao.textContent = 'OK';
+                    botao.setAttribute('aria-label', 'Confirmar aviso de ' + aviso.titulo);
+                    linha.append(link, botao);
+                    linhasNovosClientes.append(linha);
+                });
+                const badge = document.getElementById('notificationBadge');
+                const total = Math.max(0, Number(badge ? badge.textContent : 0) + diferenca);
+                if (total && !badge) {
+                    const novoBadge = document.createElement('span');
+                    novoBadge.id = 'notificationBadge';
+                    novoBadge.className = 'notification-badge';
+                    novoBadge.textContent = total;
+                    document.querySelector('.notification-chevron').before(novoBadge);
+                } else if (badge && total) badge.textContent = total;
+                else if (badge) badge.remove();
+            }
+            secaoNovosClientes.hidden = !avisos.length;
+            return novidade;
+        }
 
         function idsDaAssinatura(assinatura) {
             return String(assinatura).split(':').map(function (valor) {
@@ -321,9 +371,10 @@
                 .then(function (dados) {
                     const novaAssinatura = dados.assinatura || '0:0';
                     const novoTotal = Number(dados.total || 0);
+                    const novoCliente = atualizarNovosClientes(dados.novos_clientes);
                     if (
                         novoTotal > 0
-                        && assinaturaTemNovidade(novaAssinatura, assinaturaAtual)
+                        && (novoCliente || assinaturaTemNovidade(novaAssinatura, assinaturaAtual))
                     ) {
                         tocarOuAguardarInteracao();
                     }
@@ -505,6 +556,8 @@
         });
 
         function csrfToken() {
+            const campo = painel.querySelector('[name=csrfmiddlewaretoken]');
+            if (campo) return campo.value;
             const item = document.cookie.split('; ').find(function (cookie) {
                 return cookie.startsWith('csrftoken=');
             });
@@ -548,14 +601,18 @@
             });
         });
 
-        painel.querySelectorAll('[data-dismiss-url]').forEach(function (botao) {
-            botao.addEventListener('click', function () {
+        painel.addEventListener('click', function (event) {
+                const botao = event.target.closest('[data-dismiss-url]');
+                if (!botao || botao.disabled) return;
+                const novoCliente = botao.closest('#notificationNewClients');
+                if (novoCliente) confirmacaoNovoClienteEmCurso = true;
                 botao.disabled = true;
                 postar(botao.dataset.dismissUrl).then(function (response) {
                     if (!response.ok) throw new Error('Não foi possível confirmar a atualização.');
                     const linha = botao.closest('.notification-update-row');
                     const secaoDescartavel = linha && linha.closest('[data-dismissible-section]');
                     if (linha) linha.remove();
+                    if (novoCliente && !linhasNovosClientes.children.length) secaoNovosClientes.hidden = true;
                     if (
                         secaoDescartavel
                         && !secaoDescartavel.querySelector('.notification-update-row')
@@ -566,8 +623,9 @@
                     mostrarAtualizacoesVazias();
                 }).catch(function () {
                     botao.disabled = false;
+                }).finally(function () {
+                    if (novoCliente) confirmacaoNovoClienteEmCurso = false;
                 });
-            });
         });
 
         const readAll = document.getElementById('notificationReadAll');

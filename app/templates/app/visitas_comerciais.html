@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Visitas Comerciais - NC Interno</title>
+    <link rel="stylesheet" href="/static/app/theme.css?v=20261015-3">
+    <script src="/static/app/theme.js?v=20261218-1"></script>
+    <style>
+        * { box-sizing: border-box; }
+        body { margin: 0; font-family: 'Segoe UI', Arial, sans-serif; }
+        .topo { padding: 16px 32px; color: white; background: linear-gradient(135deg,#1a73e8,#1557b0); }
+        .topo h2 { margin: 0; }
+        .container { max-width: 1900px; margin: 24px auto; padding: 0 16px; }
+        .table-wrap { overflow-x: auto; border-radius: 12px; background: var(--surface-strong); }
+        .visitas-table { width: 100%; border-collapse: collapse; }
+        .visitas-table th,.visitas-table td { text-align: left; border-bottom: 1px solid var(--border); }
+        .btn { padding: 10px 16px; border: 1px solid var(--primary); border-radius: 8px; background: var(--primary); color: white; cursor: pointer; }
+        .visitas-section { margin-top: 0 !important; }
+    </style>
+</head>
+<body>
+    <header class="topo"><h2><svg class="ui-icon"><use href="#nc-icon-calendar"></use></svg>Visitas Comerciais</h2></header>
+    {% include 'app/base_nav_snippet.html' %}
+    <main class="container">
+        {% include 'app/visitas_comerciais_snippet.html' %}
+    </main>
+</body>
+</html>

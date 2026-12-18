@@ -26,6 +26,7 @@
         <span class="notification-chevron" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></span>
     </button>
     <div class="notification-content" id="notificationContent">
+        <form hidden>{% csrf_token %}</form>
         <div class="notification-header">
             <div><strong>Central de avisos</strong><small>Seus prazos e atualizações</small></div>
             <button type="button" class="notification-close" id="notificationClose"
@@ -86,6 +87,17 @@
             {% endfor %}
         </section>
         {% endif %}
+        <section class="notification-section" id="notificationNewClients" {% if not painel_novos_clientes %}hidden{% endif %}>
+            <div class="notification-section-title"><h3><svg class="ui-icon"><use href="#nc-icon-clients"></use></svg>Novos Clientes</h3></div>
+            <div id="notificationNewClientsRows">
+                {% for ticket in painel_novos_clientes %}
+                <div class="notification-update-row" data-new-client-id="{{ ticket.id }}">
+                    <a class="notification-item finance" href="{% url 'detalhes_tarefa' ticket.id %}"><span class="notification-dot"></span><span><strong>{{ ticket.titulo }}</strong><small>Aprovado, aguardando implantação</small></span></a>
+                    <button type="button" class="notification-dismiss" data-dismiss-url="{% url 'confirmar_novo_cliente_popup' ticket.id %}" aria-label="Confirmar aviso de {{ ticket.titulo }}">OK</button>
+                </div>
+                {% endfor %}
+            </div>
+        </section>
         {% if painel_despesas_hoje %}
         <section class="notification-section" data-dismissible-section>
             <div class="notification-section-title">

@@ -6,7 +6,7 @@ from django.db.models import Case, IntegerField, Max, Value, When
 
 from app.models import (
     ComunicacaoDestinatario, ConfirmacaoDespesaFinanceira,
-    DespesaFinanceira, Notificacao, Task, TarefaPessoal,
+    DespesaFinanceira, Notificacao, Task, TarefaPessoal, novos_clientes_pendentes,
 )
 from app.rotinas import periodo_referencia, rotinas_pendentes_usuario
 
@@ -132,6 +132,7 @@ def painel_notificacoes(context):
         default=0,
     )
 
+    novos_clientes = list(novos_clientes_pendentes(request.user))
     return {
         'request': request,
         'painel_prazos': prazos,
@@ -142,20 +143,23 @@ def painel_notificacoes(context):
         'painel_despesas_hoje': despesas_hoje,
         'painel_rotinas_pendentes': rotinas_pendentes,
         'painel_tarefas_pessoais': tarefas_pessoais,
+        'painel_novos_clientes': novos_clientes,
         'painel_total_alertas': (
             len(prazos) + nao_lidas + total_comunicacoes
             + len(despesas_hoje) + len(rotinas_pendentes)
             + len(tickets_plantao)
+            + len(novos_clientes)
         ),
         'painel_total_novas': (
             nao_lidas + total_comunicacoes
             + len(despesas_hoje) + len(rotinas_pendentes)
             + len(tickets_plantao)
+            + len(novos_clientes)
         ),
         'painel_assinatura_novas': (
             f'{ultima_notificacao_id}:{ultima_comunicacao_id}:'
             f'{ultima_despesa_id}:{marcador_rotina}:{marcador_plantao}:'
-            f'{marcador_pessoal}'
+            f'{marcador_pessoal}:{max((tarefa.id for tarefa in novos_clientes), default=0)}'
         ),
         'painel_hoje': hoje,
     }
