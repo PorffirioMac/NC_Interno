@@ -355,6 +355,29 @@ class Task(models.Model):
         return self.dependencias.filter(encerrada=False).exists()
 
 
+class HistoricoTicket(models.Model):
+    tarefa = models.ForeignKey(Task, on_delete=models.CASCADE, related_name='historico_acoes')
+    usuario = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True)
+    nome_usuario = models.CharField(max_length=150, blank=True)
+    acao = models.CharField(max_length=100)
+    detalhes = models.TextField(blank=True)
+    criado_em = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-criado_em', '-id']
+
+
+class AvisoClienteCancelado(models.Model):
+    cliente = models.ForeignKey(Cliente, on_delete=models.CASCADE)
+    motivo = models.TextField()
+    criado_em = models.DateTimeField(auto_now_add=True)
+    confirmados = models.ManyToManyField(User, blank=True)
+
+
+def clientes_cancelados_pendentes(usuario):
+    return AvisoClienteCancelado.objects.filter(cliente__ativo=False, criado_em__gte=models.F('cliente__inativado_em')).exclude(confirmados=usuario).select_related('cliente').order_by('-id')
+
+
 class ConfirmacaoNovoCliente(models.Model):
     tarefa = models.ForeignKey(Task, on_delete=models.CASCADE, related_name='confirmacoes_novo_cliente')
     usuario = models.ForeignKey(User, on_delete=models.CASCADE)

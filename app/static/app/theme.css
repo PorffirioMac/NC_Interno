@@ -409,6 +409,11 @@ html[data-theme="dark"] .workspace-marker.technical { color: #9bcbff; background
 html[data-theme="dark"] .workspace-marker.commercial { color: #89e2c3; background: #153e35; border-color: #327560; }
 
 .kanban-scroll-shell { position: relative; }
+.kanban-top-scroll { overflow-x: scroll; overflow-y: hidden; scrollbar-color: var(--primary) var(--surface-muted); scrollbar-width: auto; height: 20px; margin-bottom: 8px; }
+.kanban-top-scroll > div { height: 1px; }
+.kanban-top-scroll::-webkit-scrollbar { height: 13px; }
+.kanban-top-scroll::-webkit-scrollbar-track { background: var(--surface-muted); border-radius: 999px; }
+.kanban-top-scroll::-webkit-scrollbar-thumb { background: var(--primary); border: 2px solid var(--surface-muted); border-radius: 999px; }
 .kanban-scroll-area {
     display: flex !important;
     grid-template-columns: none !important;
@@ -417,20 +422,30 @@ html[data-theme="dark"] .workspace-marker.commercial { color: #89e2c3; backgroun
     overscroll-behavior-inline: contain;
     scrollbar-gutter: stable;
     scrollbar-color: var(--primary) var(--surface-muted);
-    scrollbar-width: auto;
+    scrollbar-width: none;
     padding: 2px 4px 18px;
-    scroll-behavior: smooth;
+    scroll-behavior: auto;
 }
-.kanban-scroll-area::-webkit-scrollbar { height: 13px; }
+.kanban-scroll-area::-webkit-scrollbar { display: none; }
 .kanban-scroll-area::-webkit-scrollbar-track { background: var(--surface-muted); border-radius: 999px; }
 .kanban-scroll-area::-webkit-scrollbar-thumb { background: var(--primary); border: 3px solid var(--surface-muted); border-radius: 999px; }
-.kanban-scroll-area > .coluna { flex: 0 0 300px; width: 300px; }
+.kanban-scroll-area > .coluna {
+    flex: 0 0 300px;
+    width: 300px;
+    height: clamp(300px, calc(100dvh - 265px), 720px);
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+.kanban-scroll-area > .coluna > h3 { flex: 0 0 auto; }
+.kanban-column-cards { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior-y: contain; scrollbar-color: var(--primary) var(--surface-muted); scrollbar-width: thin; padding-right: 5px; }
 .kanban-scroll-shell::before,
 .kanban-scroll-shell::after {
     content: '';
     position: absolute;
     z-index: 6;
-    top: 0;
+    top: 28px;
     bottom: 18px;
     width: 52px;
     pointer-events: none;

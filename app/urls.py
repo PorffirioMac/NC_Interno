@@ -38,6 +38,7 @@ urlpatterns = [
     path('notificacoes/status/', views.status_notificacoes, name='status_notificacoes'),
     path('financeiro/despesa/<int:despesa_id>/confirmar-popup/', views.confirmar_despesa_popup, name='confirmar_despesa_popup'),
     path('notificacoes/novo-cliente/<int:tarefa_id>/confirmar/', views.confirmar_novo_cliente_popup, name='confirmar_novo_cliente_popup'),
+    path('notificacoes/cliente-cancelado/<int:aviso_id>/confirmar/', views.confirmar_cliente_cancelado_popup, name='confirmar_cliente_cancelado_popup'),
     path('encerradas/', views.tarefas_encerradas, name='tarefas_encerradas'),
     path('calendario/', views.calendario, name='calendario'),
     path('financeiro/', views.financeiro, name='financeiro'),

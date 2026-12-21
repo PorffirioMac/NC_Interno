@@ -23,7 +23,7 @@ from .forms import (
     ProcedimentoInternoForm, ReleaseForm, RotinaForm, SolicitacaoReleaseForm,
     SugestaoDesenvolvimentoForm,
 )
-from .models import LoteClientes, ItemLoteCliente, VisitaComercial, ConfirmacaoNovoCliente, novos_clientes_pendentes
+from .models import LoteClientes, ItemLoteCliente, VisitaComercial, ConfirmacaoNovoCliente, novos_clientes_pendentes, AvisoClienteCancelado, clientes_cancelados_pendentes
 from .forms import VisitaComercialForm
 from .models import (
     AnexoErroConhecido, AnexoProcedimento, AnexoSugestaoDesenvolvimento,
@@ -162,6 +162,14 @@ def confirmar_novo_cliente_popup(request, tarefa_id):
 
 
 @login_required(login_url='/login/')
+@require_POST
+def confirmar_cliente_cancelado_popup(request, aviso_id):
+    aviso = get_object_or_404(AvisoClienteCancelado, pk=aviso_id)
+    aviso.confirmados.add(request.user)
+    return JsonResponse({'ok': True})
+
+
+@login_required(login_url='/login/')
 def status_notificacoes(request):
     resumo_notificacoes = Notificacao.objects.filter(
         destinatario=request.user,
@@ -226,6 +234,7 @@ def status_notificacoes(request):
         if resumo_plantao['ultima_atualizacao'] else 0
     )
     novos_clientes = list(novos_clientes_pendentes(request.user))
+    cancelados = list(clientes_cancelados_pendentes(request.user))
     resposta = JsonResponse({
         'total': (
             resumo_notificacoes['total']
@@ -234,6 +243,7 @@ def status_notificacoes(request):
             + len(rotinas_pendentes)
             + resumo_plantao['total']
             + len(novos_clientes)
+            + len(cancelados)
         ),
         'assinatura': (
             f"{resumo_notificacoes['ultima'] or 0}:"
@@ -241,9 +251,10 @@ def status_notificacoes(request):
             f"{ultima_despesa}:"
             f"{marcador_rotina}:"
             f"{marcador_plantao}:"
-            f"{marcador_pessoal}:{max((tarefa.id for tarefa in novos_clientes), default=0)}"
+            f"{marcador_pessoal}:{max((tarefa.id for tarefa in novos_clientes), default=0)}:{max((aviso.id for aviso in cancelados), default=0)}"
         ),
         'novos_clientes': [{'id': tarefa.id, 'titulo': tarefa.titulo, 'url': reverse('detalhes_tarefa', args=[tarefa.id]), 'confirmar_url': reverse('confirmar_novo_cliente_popup', args=[tarefa.id])} for tarefa in novos_clientes],
+        'clientes_cancelados': [{'id': aviso.id, 'titulo': aviso.cliente.nome_fantasia, 'subtitulo': aviso.motivo, 'url': reverse('detalhes_cliente', args=[aviso.cliente_id]), 'confirmar_url': reverse('confirmar_cliente_cancelado_popup', args=[aviso.id])} for aviso in cancelados],
     })
     resposta['Cache-Control'] = 'no-store'
     return resposta
@@ -794,6 +805,9 @@ def clientes(request):
             | Q(cnpj__icontains=busca)
             | Q(proprietario__icontains=busca)
         )
+    if request.GET.get('exportar') in ('excel', 'pdf'):
+        from .exportacao_clientes import exportar_clientes
+        return exportar_clientes(lista, request.GET['exportar'], ativos=True)
     return render(request, 'app/clientes.html', {'clientes': lista, 'busca': busca})
 
 
@@ -845,8 +859,9 @@ def detalhes_cliente(request, cliente_id):
 
 
 @login_required(login_url='/login/')
+@transaction.atomic
 def inativar_cliente(request, cliente_id):
-    cliente = get_object_or_404(Cliente, id=cliente_id, ativo=True)
+    cliente = get_object_or_404(Cliente.objects.select_for_update(), id=cliente_id, ativo=True)
     if request.method != 'POST':
         return redirect('detalhes_cliente', cliente_id=cliente.id)
 
@@ -859,6 +874,7 @@ def inativar_cliente(request, cliente_id):
     cliente.motivo_inativacao = motivo
     cliente.inativado_em = timezone.now()
     cliente.save(update_fields=['ativo', 'motivo_inativacao', 'inativado_em', 'atualizado_em'])
+    AvisoClienteCancelado.objects.create(cliente=cliente, motivo=motivo)
     messages.success(request, 'Cliente inativado com sucesso!')
     return redirect('clientes_inativos')
 
@@ -874,6 +890,9 @@ def clientes_inativos(request):
             | Q(cnpj__icontains=busca)
             | Q(motivo_inativacao__icontains=busca)
         )
+    if request.GET.get('exportar') in ('excel', 'pdf'):
+        from .exportacao_clientes import exportar_clientes
+        return exportar_clientes(lista, request.GET['exportar'], ativos=False)
     return render(request, 'app/clientes_inativos.html', {'clientes': lista, 'busca': busca})
 
 
@@ -1589,10 +1608,8 @@ def gerar_ticket_implantacao(request, tarefa_id):
             (cobranca, checklist_cobranca),
             (planilha, checklist_planilha),
         ):
-            ChecklistItem.objects.bulk_create([
-                ChecklistItem(task=tarefa_checklist, descricao=descricao, criado_por=request.user)
-                for descricao in itens
-            ])
+            for descricao in itens:
+                ChecklistItem.objects.create(task=tarefa_checklist, descricao=descricao, criado_por=request.user)
 
         for comentario in comercial.comentarios.all():
             comentario_copiado = Comment.objects.create(
@@ -2040,7 +2057,7 @@ def detalhes_tarefa(request, tarefa_id):
             notificar_comentario(tarefa, request.user)
             messages.success(request, 'Comentário adicionado!')
         elif 'concluir_check' in request.POST:
-            item = get_object_or_404(ChecklistItem, id=request.POST['item_id'])
+            item = get_object_or_404(ChecklistItem, id=request.POST['item_id'], task=tarefa)
             item.concluido = not item.concluido
             item.save()
         elif 'atualizar_status' in request.POST and pode_editar:

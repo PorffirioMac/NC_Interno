@@ -170,6 +170,33 @@
             const anterior = shell.querySelector('.kanban-scroll-button.prev');
             const proxima = shell.querySelector('.kanban-scroll-button.next');
             if (!area) return;
+            const barra = document.createElement('div');
+            barra.className = 'kanban-top-scroll';
+            barra.tabIndex = 0;
+            barra.setAttribute('aria-label', 'Rolagem horizontal do Kanban');
+            const largura = document.createElement('div');
+            barra.append(largura);
+            shell.prepend(barra);
+            function ajustarBarra() {
+                largura.style.width = area.scrollWidth + 'px';
+                barra.scrollLeft = area.scrollLeft;
+                atualizarRolagem();
+            }
+            barra.addEventListener('scroll', function () {
+                if (Math.abs(area.scrollLeft - barra.scrollLeft) > 1) area.scrollLeft = barra.scrollLeft;
+            }, { passive: true });
+            area.addEventListener('scroll', function () {
+                if (Math.abs(barra.scrollLeft - area.scrollLeft) > 1) barra.scrollLeft = area.scrollLeft;
+            }, { passive: true });
+            area.querySelectorAll('.coluna').forEach(coluna => {
+                const lista = coluna.querySelector('.kanban-column-cards');
+                if (!lista) return;
+                lista.addEventListener('dragover', evento => {
+                    const limites = lista.getBoundingClientRect();
+                    if (evento.clientY < limites.top + 45) lista.scrollTop -= 12;
+                    else if (evento.clientY > limites.bottom - 45) lista.scrollTop += 12;
+                });
+            });
             function atualizarRolagem() {
                 shell.classList.toggle('can-left', area.scrollLeft > 5);
                 shell.classList.toggle(
@@ -184,8 +211,9 @@
                 area.scrollBy({ left: Math.max(300, area.clientWidth * .75), behavior: 'smooth' });
             });
             area.addEventListener('scroll', atualizarRolagem, { passive: true });
-            window.addEventListener('resize', atualizarRolagem);
-            atualizarRolagem();
+            window.addEventListener('resize', ajustarBarra);
+            if (typeof ResizeObserver !== 'undefined') new ResizeObserver(ajustarBarra).observe(area);
+            ajustarBarra();
         });
 
         const painel = document.getElementById('notificationPanel');
@@ -269,11 +297,73 @@
         const chaveSessao = 'ncinterno-avisos-sessao-' + usuarioId;
         let assinaturaAtual = painel.dataset.unreadSignature || '0:0';
         let totalAtual = Number(painel.dataset.unreadCount || 0);
+        const desktopSettings = document.getElementById('notificationDesktopSettings');
+        const desktopEnable = document.getElementById('notificationDesktopEnable');
+        const desktopStatus = document.getElementById('notificationDesktopStatus');
+        const chaveDesktop = 'ncinterno-desktop-avisos-' + usuarioId;
+        let desktopVistos = idsDaAssinatura(assinaturaAtual).slice(0, 2);
+        let desktopAtivo = false;
+        const notificacoesDesktop = new Set();
+
+        function atualizarPermissaoDesktop() {
+            if (!desktopSettings || !('Notification' in window) || !window.isSecureContext) return;
+            desktopSettings.hidden = false;
+            desktopEnable.disabled = Notification.permission === 'denied';
+            desktopEnable.textContent = desktopAtivo && Notification.permission === 'granted' ? 'Desativar notificações do Windows' : 'Ativar notificações do Windows';
+            desktopStatus.textContent = Notification.permission === 'denied' ? 'Permissão bloqueada nas configurações do navegador.' : '';
+        }
+
+        try { desktopAtivo = localStorage.getItem(chaveDesktop) === '1'; } catch (error) {}
+        atualizarPermissaoDesktop();
+        if (desktopEnable) desktopEnable.addEventListener('click', async () => {
+            if (desktopAtivo && Notification.permission === 'granted') desktopAtivo = false;
+            else {
+                try { desktopAtivo = await Notification.requestPermission() === 'granted'; }
+                catch (error) { desktopAtivo = false; }
+            }
+            desktopVistos = idsDaAssinatura(assinaturaAtual).slice(0, 2);
+            try { localStorage.setItem(chaveDesktop, desktopAtivo ? '1' : '0'); } catch (error) {}
+            atualizarPermissaoDesktop();
+        });
+
+        function avisarDesktop(assinatura) {
+            const ids = idsDaAssinatura(assinatura).slice(0, 2);
+            const novidade = ids.some((id, indice) => id > (desktopVistos[indice] || 0));
+            desktopVistos = ids.map((id, indice) => Math.max(id, desktopVistos[indice] || 0));
+            if (!novidade || !desktopAtivo || !('Notification' in window) || Notification.permission !== 'granted' || (!document.hidden && document.hasFocus())) return;
+            const chave = chaveDesktop + '-entregues';
+            const publicar = () => {
+                try {
+                    if (localStorage.getItem(chaveDesktop) !== '1') return;
+                    const entregues = JSON.parse(localStorage.getItem(chave) || '[0,0]');
+                    if (!ids.some((id, indice) => id > (entregues[indice] || 0))) return;
+                    const aviso = new Notification('NC Interno', {
+                        body: 'Você recebeu novas atualizações. Abra o sistema para conferir.',
+                        tag: 'nc-interno-atualizacoes-' + usuarioId,
+                        silent: true,
+                    });
+                    localStorage.setItem(chave, JSON.stringify(ids.map((id, indice) => Math.max(id, entregues[indice] || 0))));
+                    notificacoesDesktop.add(aviso);
+                    aviso.onclick = () => { window.focus(); aviso.close(); };
+                    aviso.onclose = () => notificacoesDesktop.delete(aviso);
+                } catch (error) { /* O aviso interno continua disponível. */ }
+            };
+            if (navigator.locks) navigator.locks.request(chave, publicar).catch(() => {});
+            else publicar();
+        }
+        window.addEventListener('pagehide', () => notificacoesDesktop.forEach(aviso => aviso.close()));
+        window.addEventListener('storage', evento => {
+            if (evento.key === chaveDesktop) {
+                desktopAtivo = evento.newValue === '1';
+                desktopVistos = idsDaAssinatura(assinaturaAtual).slice(0, 2);
+                atualizarPermissaoDesktop();
+            }
+        });
         const secaoNovosClientes = document.getElementById('notificationNewClients');
         const linhasNovosClientes = document.getElementById('notificationNewClientsRows');
         let confirmacaoNovoClienteEmCurso = false;
 
-        function atualizarNovosClientes(avisos) {
+        function atualizarNovosClientes(avisos, secaoNovosClientes = document.getElementById('notificationNewClients'), linhasNovosClientes = document.getElementById('notificationNewClientsRows'), cancelados = false) {
             if (!linhasNovosClientes || !Array.isArray(avisos) || confirmacaoNovoClienteEmCurso) return false;
             const anteriores = new Set(Array.from(linhasNovosClientes.children, linha => linha.dataset.newClientId));
             const novidade = avisos.some(aviso => !anteriores.has(String(aviso.id)));
@@ -285,7 +375,7 @@
                     linha.className = 'notification-update-row';
                     linha.dataset.newClientId = aviso.id;
                     const link = document.createElement('a');
-                    link.className = 'notification-item finance';
+                    link.className = cancelados ? 'notification-item deadline overdue' : 'notification-item finance';
                     link.href = aviso.url;
                     const ponto = document.createElement('span');
                     ponto.className = 'notification-dot';
@@ -293,7 +383,7 @@
                     const titulo = document.createElement('strong');
                     titulo.textContent = aviso.titulo;
                     const subtitulo = document.createElement('small');
-                    subtitulo.textContent = 'Aprovado, aguardando implantação';
+                    subtitulo.textContent = aviso.subtitulo || 'Aprovado, aguardando implantação';
                     texto.append(titulo, subtitulo);
                     link.append(ponto, texto);
                     const botao = document.createElement('button');
@@ -357,7 +447,7 @@
 
         let consultandoStatus = false;
         function consultarNovidades() {
-            if (consultandoStatus || document.hidden) return;
+            if (consultandoStatus) return;
             consultandoStatus = true;
             fetch(painel.dataset.statusUrl, {
                 credentials: 'same-origin',
@@ -370,11 +460,13 @@
                 })
                 .then(function (dados) {
                     const novaAssinatura = dados.assinatura || '0:0';
+                    avisarDesktop(novaAssinatura);
                     const novoTotal = Number(dados.total || 0);
                     const novoCliente = atualizarNovosClientes(dados.novos_clientes);
+                    const cancelamento = atualizarNovosClientes(dados.clientes_cancelados, document.getElementById('notificationCancelledClients'), document.getElementById('notificationCancelledClientsRows'), true);
                     if (
                         novoTotal > 0
-                        && (novoCliente || assinaturaTemNovidade(novaAssinatura, assinaturaAtual))
+                        && (novoCliente || cancelamento || assinaturaTemNovidade(novaAssinatura, assinaturaAtual))
                     ) {
                         tocarOuAguardarInteracao();
                     }
@@ -604,7 +696,7 @@
         painel.addEventListener('click', function (event) {
                 const botao = event.target.closest('[data-dismiss-url]');
                 if (!botao || botao.disabled) return;
-                const novoCliente = botao.closest('#notificationNewClients');
+                const novoCliente = botao.closest('#notificationNewClients, #notificationCancelledClients');
                 if (novoCliente) confirmacaoNovoClienteEmCurso = true;
                 botao.disabled = true;
                 postar(botao.dataset.dismissUrl).then(function (response) {
@@ -612,7 +704,7 @@
                     const linha = botao.closest('.notification-update-row');
                     const secaoDescartavel = linha && linha.closest('[data-dismissible-section]');
                     if (linha) linha.remove();
-                    if (novoCliente && !linhasNovosClientes.children.length) secaoNovosClientes.hidden = true;
+                    if (novoCliente && !novoCliente.querySelector('.notification-update-row')) novoCliente.hidden = true;
                     if (
                         secaoDescartavel
                         && !secaoDescartavel.querySelector('.notification-update-row')

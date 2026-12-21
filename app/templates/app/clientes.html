@@ -26,8 +26,8 @@
         .mensagens { list-style: none; margin-bottom: 16px; }
         .mensagens li { background: #d4edda; color: #155724; padding: 12px 16px; border-radius: 8px; }
     </style>
-    <link rel="stylesheet" href="/static/app/theme.css?v=20261015-3">
-    <script src="/static/app/theme.js?v=20261218-1"></script>
+    <link rel="stylesheet" href="/static/app/theme.css?v=20261220-2">
+    <script src="/static/app/theme.js?v=20261220-4"></script>
 </head>
 <body>
     <div class="topo"><h2>Clientes Ativos</h2></div>
@@ -39,7 +39,9 @@
                 <input type="search" name="busca" value="{{ busca }}" placeholder="Buscar por nome, razão social, CNPJ ou proprietário">
                 <button class="btn" type="submit">Buscar</button>
             </form>
-            <div style="display:flex; gap:8px;">
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                <a class="btn" href="?exportar=excel&amp;busca={{ busca|urlencode }}">Exportar Excel</a>
+                <a class="btn btn-secondary" href="?exportar=pdf&amp;busca={{ busca|urlencode }}">Exportar PDF</a>
                 <a class="btn btn-secondary" href="{% url 'clientes_inativos' %}">Arquivo de desativados</a>
                 <a class="btn" href="{% url 'criar_cliente' %}">+ Novo Cliente</a>
             </div>

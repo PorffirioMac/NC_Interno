@@ -47,8 +47,8 @@
         .mensagens li { background: #d4edda; color: #155724; padding: 10px 16px; border-radius: 8px; margin-bottom: 6px; }
         .voltar { display: inline-block; margin-bottom: 16px; color: #1a73e8; text-decoration: none; }
     </style>
-    <link rel="stylesheet" href="/static/app/theme.css?v=20261015-3">
-    <script src="/static/app/theme.js?v=20261218-1"></script>
+    <link rel="stylesheet" href="/static/app/theme.css?v=20261220-2">
+    <script src="/static/app/theme.js?v=20261220-4"></script>
 </head>
 <body>
     <div class="topo">
@@ -180,6 +180,19 @@
             </div>
         </div>
 
+        <div class="card-detalhe">
+            <details id="historico-ticket">
+                <summary style="cursor:pointer;font-weight:700;">Histórico de ações ({{ tarefa.historico_acoes.count }})</summary>
+                <p style="margin:12px 0;color:var(--text-muted);">Registro cronológico das ações realizadas neste ticket.</p>
+                {% for evento in tarefa.historico_acoes.all %}
+                <article style="border-top:1px solid var(--border);padding:12px 0;">
+                    <strong>{{ evento.acao }}</strong>
+                    <small style="display:block;color:var(--text-muted);margin:4px 0;">{{ evento.criado_em|date:'d/m/Y H:i' }} · {{ evento.nome_usuario|default:'Usuário não identificado' }}</small>
+                    <div style="white-space:pre-wrap;overflow-wrap:anywhere;">{{ evento.detalhes }}</div>
+                </article>
+                {% empty %}<p>Nenhuma ação registrada desde a ativação do histórico.</p>{% endfor %}
+            </details>
+        </div>
         <div class="card-detalhe" id="comentarios">
             <h3><svg class="ui-icon"><use href="#nc-icon-comment"></use></svg>Comentários</h3>
             <form method="post">
